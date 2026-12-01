@@ -2,13 +2,12 @@ import 'dotenv/config';
 
 const environments = {
   dev: {
-    // TODO: fill in once confirmed (DEV uses mock SSO)
-    baseURL: '',
+    // DEV uses mock SSO
+    baseURL: 'https://afbu-aimdna-dev.bangchak.co.th/',
     timeoutScale: 1,
   },
   uat: {
-    // TODO: fill in once confirmed
-    baseURL: '',
+    baseURL: 'https://afbu-aimdna-qa.bangchak.co.th/',
     // Raise if UAT turns out slower than dev: every timeout in the config and scaled() is multiplied by it
     timeoutScale: 1,
   },

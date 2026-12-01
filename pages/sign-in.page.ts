@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import type { Role } from '@config/auth';
+import { MicrosoftLoginPage } from '@pages/microsoft-login.page';
 
 export class SignInPage {
   readonly logo;
@@ -17,5 +19,12 @@ export class SignInPage {
 
   async startMicrosoftSignIn() {
     await this.signInWithMicrosoftButton.click();
+  }
+
+  /** The whole sign-in, from this page through Microsoft; with MANUAL_LOGIN=1 the tester finishes it */
+  async signInWithMicrosoft(role: Role) {
+    await this.goto();
+    await this.startMicrosoftSignIn();
+    await new MicrosoftLoginPage(this.page).signInAs(role);
   }
 }

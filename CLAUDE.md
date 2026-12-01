@@ -14,12 +14,14 @@ Maintained by one QA. Follow README conventions; import `{ test, expect }` from 
 
 ## Environments
 
-- `TEST_ENV=dev|uat`, default and write target = **uat**. Base URLs live in `config/environments.ts` (not confirmed yet).
+- `TEST_ENV=dev|uat`, default and write target = **uat**. Base URLs live in `config/environments.ts`.
 - DEV uses a mock SSO until BCP IT finishes the Azure app registration – the Microsoft page object won't fit there.
 
 ## Auth
 
-- Microsoft Azure SSO only, MFA required by BCP policy → `npm run auth:manual` saves sessions; then `--no-deps`.
+- Microsoft Azure SSO only. UAT accounts for System Admin, Super user (BCP) and End user have no MFA, so setup signs
+  in by itself; they are shared with manual testing (never change their Role/Company/Status). No Uploader account yet:
+  its tests are skipped. Accounts with MFA → `npm run auth:manual`, then `--no-deps`.
 - Roles (fixture option `role`): `system-admin`, `super-user`, `end-user`, `uploader`; `null` = signed out.
 - Session expires after ~15 min idle (TS01-TC02).
 - Home page per role: System Admin → User Management, Super user → Workspace, End user → Workspace, Uploader → Data source.
@@ -32,6 +34,6 @@ Maintained by one QA. Follow README conventions; import `{ test, expect }` from 
 
 ## Open questions
 
-- UAT/DEV base URLs; test accounts per role and whether MFA can be disabled for them.
+- An Uploader account; an account without MFA that tests may change (for TS02-TC03 / TS03-TC03).
 - `data-testid` not agreed with devs yet; locators unverified until the app is reachable.
 - User Management: Azure test users for `config/test-users.ts`, a Super user of BCPG, and a dev reset for approved users.

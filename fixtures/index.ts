@@ -3,7 +3,7 @@ import { ActivityLogPage } from '@pages/activity-log.page';
 import { CompanyManagementPage } from '@pages/company-management.page';
 import { SignInPage } from '@pages/sign-in.page';
 import { UserManagementPage } from '@pages/user-management.page';
-import { authFile, type Role } from '@config/auth';
+import { authFile, hasAccount, type Role } from '@config/auth';
 
 type Options = {
   /** Role whose saved session the test runs with; `null` = no session (signed out). */
@@ -17,11 +17,16 @@ type Fixtures = {
   activityLogPage: ActivityLogPage;
   /** A second browser window signed in as another role, e.g. the Super user who approves; closed after the test */
   openAs: (role: Role) => Promise<Page>;
+  /** A second browser window with no session, for tests that sign in and out themselves; closed after the test */
+  openSignedOut: () => Promise<Page>;
+  /** Opens a window in a new context (with this session, or none); used by openAs and openSignedOut */
+  newWindow: (storageState?: string) => Promise<Page>;
 };
 
 export const test = base.extend<Options & Fixtures>({
   role: ['system-admin', { option: true }],
-  storageState: async ({ role }, use) => {
+  storageState: async ({ role }, use, testInfo) => {
+    if (role) testInfo.skip(!hasAccount(role), `No ${role} account in .env`);
     await use(role ? authFile(role) : { cookies: [], origins: [] });
   },
   signInPage: async ({ page }, use) => {
@@ -36,11 +41,20 @@ export const test = base.extend<Options & Fixtures>({
   activityLogPage: async ({ page }, use) => {
     await use(new ActivityLogPage(page));
   },
-  openAs: async ({ browser, baseURL, locale, timezoneId }, use) => {
-    const contexts: BrowserContext[] = [];
+  openAs: async ({ newWindow }, use, testInfo) => {
     await use(async (role) => {
+      testInfo.skip(!hasAccount(role), `No ${role} account in .env`);
+      return newWindow(authFile(role));
+    });
+  },
+  openSignedOut: async ({ newWindow }, use) => {
+    await use(() => newWindow());
+  },
+  newWindow: async ({ browser, baseURL, locale, timezoneId }, use) => {
+    const contexts: BrowserContext[] = [];
+    await use(async (storageState) => {
       // browser.newContext() doesn't get the project's `use` options, so pass the ones the app depends on
-      const context = await browser.newContext({ storageState: authFile(role), baseURL, locale, timezoneId });
+      const context = await browser.newContext({ storageState, baseURL, locale, timezoneId });
       contexts.push(context);
       return context.newPage();
     });

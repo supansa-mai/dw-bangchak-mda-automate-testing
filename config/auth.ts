@@ -9,11 +9,18 @@ export const authFile = (role: Role) => `.auth/${ENV_NAME}-${role}.json`;
 /** MANUAL_LOGIN=1: the tester finishes Microsoft sign-in (MFA) in a headed browser */
 export const manualLogin = process.env.MANUAL_LOGIN === '1';
 
-/** Credentials from .env, e.g. SUPER_USER_EMAIL / SUPER_USER_PASSWORD */
+const envPrefix = (role: Role) => role.toUpperCase().replace('-', '_');
+
+/** A role has an account when its email is in .env; tests of a role without one are skipped, not failed */
+export const hasAccount = (role: Role) => !!process.env[`${envPrefix(role)}_EMAIL`];
+
+/** Credentials from .env, e.g. SUPER_USER_EMAIL / SUPER_USER_PASSWORD; the password isn't needed with MANUAL_LOGIN=1 */
 export function credentialsFor(role: Role) {
-  const prefix = role.toUpperCase().replace('-', '_');
+  const prefix = envPrefix(role);
   const email = process.env[`${prefix}_EMAIL`];
-  const password = process.env[`${prefix}_PASSWORD`];
-  if (!email || !password) throw new Error(`Missing ${prefix}_EMAIL / ${prefix}_PASSWORD in .env`);
+  const password = process.env[`${prefix}_PASSWORD`] ?? '';
+  if (!email) throw new Error(`Missing ${prefix}_EMAIL in .env`);
+  if (!password && !manualLogin)
+    throw new Error(`Missing ${prefix}_PASSWORD in .env (or sign in with MANUAL_LOGIN=1)`);
   return { email, password };
 }

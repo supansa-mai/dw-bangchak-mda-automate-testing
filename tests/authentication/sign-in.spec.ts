@@ -21,7 +21,7 @@ test.describe('TS01-TC01 ผู้ใช้งานสามารถเห็�
 });
 
 test.describe('TS01-TC02 การเข้าสู่ระบบสำเร็จ - ผู้ใช้งานมี Role, Company และสถานะ Approved + Active', () => {
-  // Signing in itself goes through Microsoft MFA (auth.setup.ts / npm run auth:manual); here only the parts around it
+  // Signing in all the way, with its Login log, is in login-logout.spec.ts
   test('กด Sign in with Microsoft แล้วไปหน้า Sign in ของ Microsoft', async ({ page, signInPage }) => {
     await signInPage.goto();
 

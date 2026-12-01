@@ -24,7 +24,13 @@ Wrap any hard-coded timeout in `scaled(ms)` so a slower env needs one change onl
 ## Sign-in (Microsoft SSO, 4 roles)
 
 The `setup` project signs in once per role and saves the session to `.auth/<env>-<role>.json`.
-Roles: `system-admin`, `super-user`, `end-user`, `uploader`.
+Roles: `system-admin`, `super-user`, `end-user`, `uploader`. A role with no email in `.env` is skipped, and so are
+the tests that run as it (they show as skipped, not failed).
+
+The current UAT accounts (System Admin, Super user of BCP, End user) have no MFA, so `npm test` signs in by itself.
+Testers share them for manual testing: signing in or out by hand doesn't affect the saved sessions, but nobody may
+change their Role, Company or Account Status. `login-logout.spec.ts` signs the End user in and out itself and counts
+its Login/Logout logs, so it gives false passes if someone signs in as the End user while it runs.
 
 | Situation                              | Command                                                                                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
