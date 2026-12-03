@@ -1,42 +1,31 @@
 /**
  * Azure accounts the User Management specs change and then put back (users come from the Azure sync, so tests can't
- * create them). Emails live in .env; each key belongs to one spec file so parallel files never touch the same user.
+ * create them). Emails live in .env. The specs run one at a time (the user-management project in
+ * playwright.config.ts), so they all share these users; helpers/test-users.ts puts them back after each test.
  */
-function emailsFrom(key: string) {
+function emailsFrom(key: string, count = 1) {
   const emails = (process.env[key] ?? '')
     .split(',')
     .map((email) => email.trim())
     .filter(Boolean);
-  if (!emails.length) throw new Error(`Missing ${key} in .env (see .env.example)`);
+  if (emails.length < count) throw new Error(`${key} in .env needs ${count} email(s) (see .env.example)`);
   return emails;
 }
 
 export const testUsers = {
-  /** Kept Unassigned between runs: edit-user.spec assigns it, then a Super user of BCP rejects it back */
+  /** 2 users kept Unassigned: tests assign them (Pending), then a Super user of BCP rejects them back */
   get unassigned() {
-    return emailsFrom('USER_UNASSIGNED_EMAIL')[0];
+    return emailsFrom('USER_UNASSIGNED_EMAILS', 2).slice(0, 2) as [string, string];
   },
-  /** Approved + Active End User of BCP: edit-user.spec changes Role/Company and puts them back */
+  /** Approved + Active End User of BCP: tests change Role, Company and Account Status, then put them back */
   get approved() {
     return emailsFrom('USER_APPROVED_EMAIL')[0];
   },
-  /** Approved + Active End User of BCP: account-status.spec turns it off and on again */
-  get status() {
-    return emailsFrom('USER_STATUS_EMAIL')[0];
-  },
-  /** 3 users kept Unassigned: approve-reject.spec assigns them to BCP, then rejects them back */
-  get review() {
-    return emailsFrom('USER_REVIEW_EMAILS');
-  },
   /**
-   * Unassigned users approve-reject.spec approves. Approving can't be undone, so each run uses up 5 of them;
-   * the spec takes the ones still Unassigned and fails with a clear message when too few are left
+   * Unassigned users that @uses-up-users tests approve or make System Admin, which can't be undone: 4 per run.
+   * UserManagementPage.takeUnassigned picks the ones still Unassigned and fails with a clear message when too few are left
    */
-  get approvePool() {
-    return emailsFrom('USER_APPROVE_POOL_EMAILS');
-  },
-  /** Unassigned users edit-user.spec makes System Admin (approved at once, can't be undone): 2 per run */
-  get systemAdminPool() {
-    return emailsFrom('USER_SYSADMIN_POOL_EMAILS');
+  get pool() {
+    return emailsFrom('USER_POOL_EMAILS');
   },
 };

@@ -3,14 +3,16 @@ import { test, expect, todo } from '@fixtures';
 import { credentialsFor, type Role } from '@config/auth';
 import { testUsers } from '@config/test-users';
 import { expectNewLog } from '@helpers/activity-log';
+import { resetTestUsers } from '@helpers/test-users';
 import { ActivityLogPage, type LogQuery } from '@pages/activity-log.page';
 import { TOAST_USER_APPROVED, TOAST_USER_REJECTED, UserManagementPage } from '@pages/user-management.page';
 
 test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
 
-// The tests share three Azure test users and put them back afterwards, so they must not run at the same time
-test.describe.configure({ mode: 'serial' });
 test.use({ role: 'super-user' });
+
+// Bulk cases use the 2 shared Unassigned users (the sheet has 3); the count only changes the wording
+const BULK = 2;
 
 const superUserLogs = (activity: 'Approve' | 'Reject'): LogQuery => ({
   email: credentialsFor('super-user').email,
@@ -29,21 +31,20 @@ async function makePending(
   for (const email of emails) await admin.editUser(email, { role, companies: ['BCP'] });
 }
 
-/** Users from the approve pool that are still Unassigned; approving them uses them up for good */
-async function takeFromApprovePool(openAs: (role: Role) => Promise<Page>, count: number) {
+/** Users from the pool that are still Unassigned; approving them uses them up for good */
+async function takeFromPool(openAs: (role: Role) => Promise<Page>, count: number) {
   const admin = new UserManagementPage(await openAs('system-admin'));
   await admin.goto();
-  return admin.takeUnassigned(testUsers.approvePool, count);
+  return admin.takeUnassigned(testUsers.pool, count);
 }
 
-test.afterEach(async ({ userManagementPage: users }) => {
-  await users.goto();
-  for (const email of testUsers.review) await users.rejectIfPending(email);
+test.afterEach(async ({ openAs }) => {
+  await resetTestUsers(openAs);
 });
 
 test.describe('TS06-TC01 Super user สามารถเห็นหน้ารายการผู้ใช้งานของบริษัทตัวเอง (ผู้ใช้ Pending)', () => {
   test('ผู้ใช้ Pending มี checkbox และปุ่ม ✕ ✓ แต่ไม่มีปุ่มแก้ไข', async ({ userManagementPage: users, openAs }) => {
-    const [email] = testUsers.review;
+    const [email] = testUsers.unassigned;
     await makePending(openAs, [email]);
     await users.goto();
 
@@ -62,7 +63,7 @@ test.describe('TS07-TC01 Super user อนุมัติผู้ใช้ง�
     userManagementPage: users,
     openAs,
   }) => {
-    const [email] = testUsers.review;
+    const [email] = testUsers.unassigned;
     await makePending(openAs, [email]);
     await users.goto();
     await users.search(email);
@@ -76,18 +77,27 @@ test.describe('TS07-TC01 Super user อนุมัติผู้ใช้ง�
     await expect(users.cell(email, 'Status')).toHaveText('Pending');
   });
 
-  // Approving a new Super user of BCP also covers "Super user อนุมัติ Super user บริษัทเดียวกันได้"
+  // One pool user covers: approving a new Super user of the same company, the Approve log, and (TS07-TC02) a second
+  // window that hadn't refreshed. The sheet has a Super user of BCPG approve first; a second window of the same
+  // Super user is just as stale
   test(
-    'กด Approve แล้ว Approved + Active และบันทึก Approve log',
+    'กด Approve แล้ว Approved + Active บันทึก Approve log และหน้าจอที่ยังไม่ refresh อนุมัติซ้ำไม่ได้',
     { tag: '@uses-up-users' },
     async ({ userManagementPage: users, openAs }) => {
-      const [email] = await takeFromApprovePool(openAs, 1);
+      const [email] = await takeFromPool(openAs, 1);
+      const [stillPending] = testUsers.unassigned;
       await makePending(openAs, [email], 'Super User');
+      await makePending(openAs, [stillPending]);
       const adminLogs = new ActivityLogPage(await openAs('system-admin'));
       const before = await adminLogs.count(superUserLogs('Approve'));
+
+      const staleWindow = new UserManagementPage(await openAs('super-user'));
+      await staleWindow.goto();
+      await staleWindow.statusFilter.select('Pending');
+      for (const pending of [email, stillPending]) await staleWindow.checkboxOf(pending).check();
+
       await users.goto();
       await users.search(email);
-
       await users.approveButtonOf(email).click();
       await users.approveDialog.confirmButton.click();
 
@@ -108,16 +118,25 @@ test.describe('TS07-TC01 Super user อนุมัติผู้ใช้ง�
         await expect(log).toContainText('approved user');
         await expect(log).toContainText('Pending → Approve (Role Super User');
       });
+
+      await test.step('TS07-TC02 หน้าจอที่ยังไม่ refresh กด Approve (2) แสดง User Status Updated และไม่บันทึก', async () => {
+        await staleWindow.bulk.approveButton.click();
+        await staleWindow.approveDialog.confirmButton.click();
+        await expect(staleWindow.statusUpdatedDialog.root).toBeVisible();
+        await staleWindow.statusUpdatedDialog.refreshButton.click();
+        await staleWindow.search(stillPending);
+        await expect(staleWindow.cell(stillPending, 'Status')).toHaveText('Pending');
+      });
     },
   );
 });
 
 test.describe('TS07-TC02 Super user อนุมัติผู้ใช้งานหลายคนพร้อมกัน', () => {
-  test('เลือก 3 คน แสดง "Selected 3 items" และ modal Approve 3 users', async ({
+  test(`เลือก ${BULK} คน แสดง "Selected ${BULK} items" และ modal Approve ${BULK} users`, async ({
     userManagementPage: users,
     openAs,
   }) => {
-    const emails = testUsers.review;
+    const emails = testUsers.unassigned;
     await makePending(openAs, emails);
     await users.goto();
     await users.statusFilter.select('Pending');
@@ -125,17 +144,17 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
 
     for (const email of emails) await users.checkboxOf(email).check();
 
-    await expect(users.bulk.selected).toHaveText('Selected 3 items');
+    await expect(users.bulk.selected).toHaveText(`Selected ${BULK} items`);
     await users.bulk.approveButton.click();
-    await expect(users.approveDialog.root).toHaveAccessibleName('Approve 3 users?');
+    await expect(users.approveDialog.root).toHaveAccessibleName(`Approve ${BULK} users?`);
     await expect(users.approveDialog.root).toContainText('These users will have access immediately.');
-    await expect(users.approveDialog.confirmButton).toHaveText('Approve (3)');
+    await expect(users.approveDialog.confirmButton).toHaveText(`Approve (${BULK})`);
     await users.approveDialog.cancelButton.click();
     for (const email of emails) await expect(users.cell(email, 'Status')).toHaveText('Pending');
   });
 
   test('checkbox หัวตาราง เลือกเฉพาะแถว Pending ในหน้านั้น', async ({ userManagementPage: users, openAs }) => {
-    await makePending(openAs, testUsers.review);
+    await makePending(openAs, testUsers.unassigned);
     await users.goto();
     const pendingRows = users.rows.filter({ has: users.table.getByRole('checkbox') });
 
@@ -147,10 +166,10 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
   });
 
   test(
-    'กด Approve (3) แล้วทั้ง 3 คน Approved + Active และบันทึก log รวม 1 รายการ',
+    `กด Approve (${BULK}) แล้วทุกคน Approved + Active และบันทึก log รวม 1 รายการ`,
     { tag: '@uses-up-users' },
     async ({ userManagementPage: users, openAs }) => {
-      const emails = await takeFromApprovePool(openAs, 3);
+      const emails = await takeFromPool(openAs, BULK);
       await makePending(openAs, emails);
       const adminLogs = new ActivityLogPage(await openAs('system-admin'));
       const before = await adminLogs.count(superUserLogs('Approve'));
@@ -170,43 +189,16 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
         await expect(users.cell(email, 'Activation')).toHaveText('Active');
       }
 
-      await test.step('Approve log 1 รายการรวมทั้ง 3 คน', async () => {
-        const log = await expectNewLog(adminLogs, superUserLogs('Approve'), before, 'approved 3 user(s)');
+      await test.step('Approve log 1 รายการรวมทุกคน', async () => {
+        const log = await expectNewLog(
+          adminLogs,
+          superUserLogs('Approve'),
+          before,
+          `approved ${BULK} user(s)`,
+        );
         for (const email of emails) await expect(log).toContainText(email);
-        await expect(log).toContainText('success 3, failed 0');
+        await expect(log).toContainText(`success ${BULK}, failed 0`);
       });
-    },
-  );
-
-  // Sheet has a Super user of BCPG approve first; a second window of the same Super user leaves the page just as stale
-  test(
-    'อนุมัติพร้อมกัน 2 หน้าจอ: มีคนอนุมัติไปก่อน ไม่บันทึกและให้ Refresh',
-    { tag: '@uses-up-users' },
-    async ({ userManagementPage: users, openAs }) => {
-      const [approvedFirst] = await takeFromApprovePool(openAs, 1);
-      const [stillPending, alsoPending] = testUsers.review;
-      const emails = [approvedFirst, stillPending, alsoPending];
-      await makePending(openAs, emails);
-      await users.goto();
-      await users.statusFilter.select('Pending');
-      for (const email of emails) await users.checkboxOf(email).check();
-
-      const otherWindow = new UserManagementPage(await openAs('super-user'));
-      await otherWindow.goto();
-      await otherWindow.search(approvedFirst);
-      await otherWindow.approveButtonOf(approvedFirst).click();
-      await otherWindow.approveDialog.confirmButton.click();
-      await expect(otherWindow.cell(approvedFirst, 'Status')).toHaveText('Approved');
-
-      await users.bulk.approveButton.click();
-      await users.approveDialog.confirmButton.click();
-
-      await expect(users.statusUpdatedDialog.root).toBeVisible();
-      await users.statusUpdatedDialog.refreshButton.click();
-      for (const email of [stillPending, alsoPending]) {
-        await users.search(email);
-        await expect(users.cell(email, 'Status')).toHaveText('Pending');
-      }
     },
   );
 
@@ -218,7 +210,7 @@ test.describe('TS08-TC01 Super user ปฏิเสธผู้ใช้งา�
     userManagementPage: users,
     openAs,
   }) => {
-    const [email] = testUsers.review;
+    const [email] = testUsers.unassigned;
     await makePending(openAs, [email]);
     await users.goto();
     await users.search(email);
@@ -235,7 +227,7 @@ test.describe('TS08-TC01 Super user ปฏิเสธผู้ใช้งา�
     'กด Reject แล้วผู้ใช้หายจากรายการ และกลับเป็น Unassigned',
     { tag: '@smoke' },
     async ({ userManagementPage: users, openAs }) => {
-      const [email] = testUsers.review;
+      const [email] = testUsers.unassigned;
       await makePending(openAs, [email]);
       const adminLogs = new ActivityLogPage(await openAs('system-admin'));
       const before = await adminLogs.count(superUserLogs('Reject'));
@@ -273,11 +265,11 @@ test.describe('TS08-TC01 Super user ปฏิเสธผู้ใช้งา�
 });
 
 test.describe('TS08-TC02 Super user ปฏิเสธผู้ใช้งานหลายคนพร้อมกัน', () => {
-  test('เลือก 3 คนแล้ว Reject ทั้งหมดหายจากรายการ และบันทึก log รวม 1 รายการ', async ({
+  test(`เลือก ${BULK} คนแล้ว Reject ทั้งหมดหายจากรายการ และบันทึก log รวม 1 รายการ`, async ({
     userManagementPage: users,
     openAs,
   }) => {
-    const emails = testUsers.review;
+    const emails = testUsers.unassigned;
     await makePending(openAs, emails);
     const adminLogs = new ActivityLogPage(await openAs('system-admin'));
     const before = await adminLogs.count(superUserLogs('Reject'));
@@ -286,17 +278,17 @@ test.describe('TS08-TC02 Super user ปฏิเสธผู้ใช้งา�
     for (const email of emails) await users.checkboxOf(email).check();
 
     await users.bulk.rejectButton.click();
-    await expect(users.rejectDialog.root).toHaveAccessibleName('Reject 3 users?');
+    await expect(users.rejectDialog.root).toHaveAccessibleName(`Reject ${BULK} users?`);
     await expect(users.rejectDialog.root).toContainText('These users will be denied access to the system.');
     await users.rejectDialog.confirmButton.click();
 
     await expect(users.toast.withTitle(TOAST_USER_REJECTED)).toBeVisible();
     for (const email of emails) await expect(users.row(email)).toBeHidden();
 
-    await test.step('Reject log 1 รายการรวมทั้ง 3 คน', async () => {
-      const log = await expectNewLog(adminLogs, superUserLogs('Reject'), before, 'rejected 3 user(s)');
+    await test.step('Reject log 1 รายการรวมทุกคน', async () => {
+      const log = await expectNewLog(adminLogs, superUserLogs('Reject'), before, `rejected ${BULK} user(s)`);
       for (const email of emails) await expect(log).toContainText(email);
-      await expect(log).toContainText('success 3, failed 0');
+      await expect(log).toContainText(`success ${BULK}, failed 0`);
     });
   });
 });

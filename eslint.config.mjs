@@ -22,6 +22,11 @@ export default tseslint.config(
       'playwright/no-wait-for-timeout': 'error',
       'playwright/no-force-option': 'error',
       'playwright/no-focused-test': 'error',
+      // Shared checks in helpers/ assert too
+      'playwright/expect-expect': [
+        'warn',
+        { assertFunctionNames: ['expectLogged', 'expectNewLog', 'expectPaging', 'expectSearchFromPage2'] },
+      ],
     },
   },
 );

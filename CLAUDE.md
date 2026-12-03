@@ -36,4 +36,4 @@ Maintained by one QA. Follow README conventions; import `{ test, expect }` from 
 
 - An Uploader account; an account without MFA that tests may change (for TS02-TC03 / TS03-TC03).
 - `data-testid` not agreed with devs yet; locators unverified until the app is reachable.
-- User Management: Azure test users for `config/test-users.ts`, a Super user of BCPG, and a dev reset for approved users.
+- User Management: 3 Azure test users + a pool for `config/test-users.ts`, a Super user of BCPG, and a dev reset for approved users.

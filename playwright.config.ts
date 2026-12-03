@@ -30,6 +30,15 @@ export default defineConfig({
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
     {
       name: 'chromium',
+      testIgnore: /user-management\//,
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+    },
+    // The User Management specs share a few Azure test users (config/test-users.ts), so they run one at a time
+    {
+      name: 'user-management',
+      testMatch: /user-management\/.*\.spec\.ts/,
+      workers: 1,
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
     },

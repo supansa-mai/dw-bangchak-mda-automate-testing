@@ -293,7 +293,6 @@ export class UserManagementPage {
     await this.rejectDialog.root.waitFor({ state: 'hidden' });
   }
 
-  /** Clean-up as a Super user: puts a Pending user back to Unassigned; does nothing when it isn't listed */
   /**
    * The first `count` of `pool` that are still Unassigned, for tests that approve users for good.
    * Throws when too few are left, so the run says to top up the pool instead of failing somewhere later
@@ -314,10 +313,26 @@ export class UserManagementPage {
     return picked;
   }
 
+  /** Clean-up as a Super user: puts a Pending user back to Unassigned; does nothing when it isn't listed */
   async rejectIfPending(email: string) {
     await this.search(email);
     await this.row(email).or(this.emptyState.title).waitFor();
     if (await this.rejectButtonOf(email).isVisible()) await this.rejectUser(email);
+  }
+
+  async statusOf(email: string) {
+    await this.search(email);
+    await this.cell(email, 'Status').waitFor();
+    return (await this.cell(email, 'Status').innerText()).trim();
+  }
+
+  /** Clean-up as a System Admin: sets Role and Company only when they differ (Save stays disabled otherwise) */
+  async ensureUser(email: string, { role, companies }: Required<UserForm>) {
+    await this.search(email);
+    await this.cell(email, 'Role').waitFor();
+    const sameRole = (await this.cell(email, 'Role').innerText()).trim() === role;
+    const sameCompanies = (await this.cell(email, 'Company').innerText()).trim() === companies.join(', ');
+    if (!sameRole || !sameCompanies) await this.editUser(email, { role, companies });
   }
 
   /** Clean-up as a System Admin: turns a user back on when a test left it Inactive */

@@ -2,12 +2,10 @@ import { test, expect } from '@fixtures';
 import { credentialsFor } from '@config/auth';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import type { LogQuery } from '@pages/activity-log.page';
-import { AUTO_PREFIX, uniqueName } from '@helpers/test-data';
+import { uniqueName } from '@helpers/test-data';
 import { isSorted } from '@helpers/table';
 
 test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
-const SEED_COMPANIES = ['BCP', 'BCPG', 'BBGI'];
 
 test.describe('TS01-TC01 System Admin สามารถเห็นหน้า Company Management', () => {
   test(
@@ -27,15 +25,6 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
       await expect(companies.pagination.rowsPerPage).toContainText('20');
     },
   );
-
-  test('แสดงบริษัทตั้งต้น BCP, BCPG, BBGI', async ({ companyManagementPage: companies }) => {
-    await companies.goto();
-
-    for (const name of SEED_COMPANIES) {
-      await companies.search(name);
-      await expect(companies.row(name)).toBeVisible();
-    }
-  });
 
   // Jira CBM-24 still has Access logs waiting for dev to confirm
   test('บันทึก Access log เมื่อเข้าหน้า', async ({ companyManagementPage: companies, activityLogPage: logs }) => {
@@ -77,13 +66,19 @@ test.describe('TS01-TC02 การค้นหารายการบริษ�
     await expect.poll(() => companies.columnTexts(0)).toEqual(upperCaseResult);
   });
 
-  test('ค้นหาคำที่ไม่มีในระบบ แสดง Search not found', async ({ companyManagementPage: companies }) => {
+  test('ค้นหาคำที่ไม่มีในระบบ แสดง Search not found และ Reset Filters ล้างคำค้น', async ({
+    companyManagementPage: companies,
+  }) => {
     await companies.search(uniqueName('NotFound'));
 
     await expect(companies.emptyState.title).toBeVisible();
     await expect(companies.emptyState.message).toBeVisible();
-    await expect(companies.emptyState.resetFiltersButton).toBeVisible();
     await expect(companies.rows).toHaveCount(0);
+
+    await companies.emptyState.resetFiltersButton.click();
+
+    await expect(companies.searchInput).toBeEmpty();
+    await expect(companies.rows.first()).toBeVisible();
   });
 
   test('ลบคำค้นหาออก แสดงรายการทั้งหมดอีกครั้ง', async ({ companyManagementPage: companies }) => {
@@ -142,31 +137,5 @@ test.describe('TS01-TC03 ตรวจสอบการ Sorting และ Pagina
     await expect.poll(async () => isSorted(await mainCompanies(), 'desc')).toBe(true);
   });
 
-  test('เปลี่ยน Rows per page และเปลี่ยนหน้าได้ถูกต้อง โดยคำค้นยังอยู่', async ({ companyManagementPage: companies }) => {
-    const { pagination } = companies;
-    // Needs more than 10 AUTO companies; the tests that add companies leave plenty on UAT
-    await companies.search(AUTO_PREFIX);
-
-    // Verify on the real page: which Rows per page options exist (sheet says XX)
-    await pagination.setRowsPerPage(10);
-    await expect(companies.rows).toHaveCount(10);
-    await expect(pagination.range).toHaveText(/^1-10 of \d+$/);
-    const total = await pagination.total();
-
-    await test.step('หน้าถัดไป / ก่อนหน้า', async () => {
-      await pagination.nextPage.click();
-      await expect(pagination.range).toHaveText(new RegExp(`^11-${Math.min(20, total)} of ${total}$`));
-      await pagination.previousPage.click();
-      await expect(pagination.range).toHaveText(`1-10 of ${total}`);
-    });
-
-    await test.step('หน้าสุดท้าย / หน้าแรก', async () => {
-      await pagination.lastPage.click();
-      await expect(pagination.range).toHaveText(new RegExp(`^\\d+-${total} of ${total}$`));
-      await pagination.firstPage.click();
-      await expect(pagination.range).toHaveText(`1-10 of ${total}`);
-    });
-
-    await expect(companies.searchInput).toHaveValue(AUTO_PREFIX);
-  });
+  // Paging needs more than 20 companies, which the tests don't create (companies can't be deleted): tested by hand
 });

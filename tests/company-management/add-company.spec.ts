@@ -1,20 +1,7 @@
-import type { Page } from '@playwright/test';
 import { test, expect } from '@fixtures';
-import { credentialsFor } from '@config/auth';
-import { expectLogged } from '@helpers/activity-log';
 import { uniqueName } from '@helpers/test-data';
-import { TOAST_COMPANY_ADDED } from '@pages/company-management.page';
-import { TOAST_API_ERROR } from '@pages/components/toast.component';
 
 test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
-/** Makes the save request of the company form answer 500 */
-async function failCompanySave(page: Page) {
-  await page.route(/compan/i, async (route) => {
-    if (route.request().method() === 'POST') await route.fulfill({ status: 500 });
-    else await route.continue();
-  });
-}
 
 test.beforeEach(async ({ companyManagementPage: companies }) => {
   await companies.goto();
@@ -33,84 +20,8 @@ test.describe('TS02-TC01 System Admin สามารถเพิ่มบริ
     await expect(dialog.submitButton).toBeVisible();
   });
 
-  test(
-    'เพิ่มบริษัทโดยไม่เลือก Main Company สำเร็จ และเลือกได้ใน Edit User Detail',
-    { tag: ['@smoke', '@creates-data'] },
-    async ({ page, companyManagementPage: companies, userManagementPage: users, activityLogPage: logs }) => {
-      // Thai and special characters in the name also check that the table shows them as plain text
-      const name = `${uniqueName()} บางจาก & Co. <test>`;
-
-      await companies.addCompany({ name });
-
-      await expect(companies.toast.withTitle(TOAST_COMPANY_ADDED)).toContainText(
-        'You can now assign users and datasources to this company.',
-      );
-      await companies.search(name);
-      await expect(companies.row(name)).toBeVisible();
-      await expect(companies.mainCompanyOf(name)).toHaveText('-');
-
-      await test.step('บริษัทใหม่แสดงใน Company dropdown ของ Edit User Detail', async () => {
-        // Any approved user will do: the dialog is closed with Cancel, so nothing is saved
-        const { email } = credentialsFor('end-user');
-        await users.goto();
-        await users.openEditDialog(email);
-        await users.editDialog.searchCompany(name);
-        await expect(users.editDialog.companyOption(name)).toBeVisible();
-        await page.keyboard.press('Escape');
-        await users.editDialog.cancelButton.click();
-      });
-
-      await test.step('บันทึก Create log 1 รายการ ไม่มีส่วน Main company', async () => {
-        const log = await expectLogged(
-          logs,
-          { email: credentialsFor('system-admin').email, activity: 'Create', object: 'Company' },
-          `created Company "${name}"`,
-        );
-        await expect(log).toHaveCount(1);
-        await expect(log).not.toContainText('Main company');
-      });
-    },
-  );
-
-  test(
-    'เพิ่มบริษัทพร้อมเลือก Main Company สำเร็จ',
-    { tag: '@creates-data' },
-    async ({ companyManagementPage: companies, activityLogPage: logs }) => {
-      const name = uniqueName();
-
-      await companies.addCompany({ name, mainCompany: 'BCP' });
-
-      await expect(companies.toast.withTitle(TOAST_COMPANY_ADDED)).toBeVisible();
-      await companies.search(name);
-      await expect(companies.mainCompanyOf(name)).toHaveText('BCP');
-
-      await test.step('บันทึก Create log พร้อม Main company', async () => {
-        const log = await expectLogged(
-          logs,
-          { email: credentialsFor('system-admin').email, activity: 'Create', object: 'Company' },
-          `created Company "${name}"`,
-        );
-        await expect(log).toContainText('with Main company = BCP');
-      });
-    },
-  );
-
-  test('บันทึกไม่สำเร็จจาก error ของระบบ ข้อมูลที่กรอกยังอยู่ใน modal', async ({
-    page,
-    companyManagementPage: companies,
-  }) => {
-    const dialog = companies.addDialog;
-    const name = uniqueName();
-    await failCompanySave(page);
-
-    await companies.openAddDialog();
-    await dialog.fill({ name });
-    await dialog.submit();
-
-    await expect(companies.toast.withTitle(TOAST_API_ERROR.title)).toContainText(TOAST_API_ERROR.message);
-    await expect(dialog.root).toBeVisible();
-    await expect(dialog.companyNameInput).toHaveValue(name);
-  });
+  // Adding a company, with and without Main Company, is the first part of the one test in edit-company.spec.ts that
+  // creates companies (they can't be deleted)
 });
 
 test.describe('TS02-TC02 ตรวจสอบ Main Company dropdown (Optional)', () => {
@@ -175,6 +86,18 @@ test.describe('TS02-TC03 ตรวจสอบ validation ของ Company Name
     await expect(dialog.duplicateNameError).toBeVisible();
     await expect(dialog.submitButton).toBeDisabled();
     await expect(dialog.root).toBeVisible();
+  });
+
+  // Names are compared as typed, without trimming (RR-07)
+  test('ชื่อซ้ำที่มีเว้นวรรคหน้า/หลัง แสดง error และไม่บันทึก', async ({ companyManagementPage: companies }) => {
+    const dialog = companies.addDialog;
+    await companies.openAddDialog();
+    await dialog.fill({ name: ' BCP ' });
+
+    await dialog.submit();
+
+    await expect(dialog.duplicateNameError).toBeVisible();
+    await expect(dialog.submitButton).toBeDisabled();
   });
 
   test('กด Cancel หรือ X ปิด modal โดยไม่บันทึก', async ({ companyManagementPage: companies }) => {

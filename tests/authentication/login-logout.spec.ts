@@ -4,6 +4,7 @@ import { credentialsFor, manualLogin } from '@config/auth';
 import { scaled } from '@config/environments';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import type { ActivityLogPage, LogQuery } from '@pages/activity-log.page';
+import { SessionExpiredComponent } from '@pages/components/session-expired.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { SignInPage } from '@pages/sign-in.page';
 
@@ -76,15 +77,20 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถออก�
     });
   });
 
-  test('Logout แล้วกด Back ของ browser ไม่เห็นหน้าเดิม และอยู่หน้า Sign in', async ({ openSignedOut }) => {
+  test('Logout แล้วกด Back ของ browser แสดง Session Expired ไม่เห็นหน้าเดิม และกลับหน้า Sign in ได้', async ({
+    openSignedOut,
+  }) => {
     const page = await signIn(openSignedOut);
+    const expired = new SessionExpiredComponent(page);
     await new SidebarComponent(page).logout();
     await expect(new SignInPage(page).signInWithMicrosoftButton).toBeVisible();
 
     await page.goBack();
 
-    await expect(new SignInPage(page).signInWithMicrosoftButton).toBeVisible();
+    await expect(expired.title).toBeVisible();
     await expect(page.getByRole('heading', { name: HOME, level: 1 })).toBeHidden();
+    await expired.backToSignInButton.click();
+    await expect(new SignInPage(page).signInWithMicrosoftButton).toBeVisible();
   });
 
   test('Logout ที่ browser A แล้ว browser B ยังใช้งานได้', async ({ openSignedOut }) => {

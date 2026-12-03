@@ -2,8 +2,10 @@ import { test, expect, todo } from '@fixtures';
 import { credentialsFor } from '@config/auth';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import { bangkokDmy, bangkokYear } from '@helpers/date';
+import { expectPaging, expectSearchFromPage2 } from '@helpers/pagination';
+import { isSorted } from '@helpers/table';
 import { randomLetters } from '@helpers/test-data';
-import { ACTIVITIES, LOG_COLUMNS, type LogQuery } from '@pages/activity-log.page';
+import { ACTIVITIES, LOG_COLUMNS, type LogColumn, type LogQuery } from '@pages/activity-log.page';
 
 test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
 
@@ -111,7 +113,7 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await expect(logs.month(new Date(Number(year), 11, 1))).toBeVisible();
   });
 
-  todo('เลือกวันสิ้นสุดก่อนวันเริ่มต้นไม่ได้ (Figma ไม่ได้แสดงว่าระบบทำอย่างไรเมื่อกดวันก่อนวันเริ่มต้น)');
+  todo('เลือกวันเริ่มต้นหลังวันสิ้นสุดไม่ได้ (Figma ไม่ได้แสดงว่าระบบทำอย่างไรเมื่อกดวันก่อนวันเริ่มต้น)');
 
   test('ค้นหาด้วย Email แสดงเฉพาะ log ของอีเมลที่ตรง', async ({ activityLogPage: logs }) => {
     const { email } = credentialsFor('system-admin');
@@ -193,13 +195,22 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
   });
 
-  test('ค้นหาคำที่ไม่มี แสดง No matching activity และบันทึก Search log', async ({ activityLogPage: logs }) => {
+  test('ค้นหาคำที่ไม่มี แสดง Search not found, Reset Filters ล้างทุกเงื่อนไข และบันทึก Search log', async ({
+    activityLogPage: logs,
+  }) => {
     const keyword = `auto.${randomLetters(8).toLowerCase()}`;
+    await logs.activityFilter.select('Access');
 
     await logs.searchBy('Email', keyword);
 
-    await expect(logs.noMatch).toBeVisible();
+    await expect(logs.emptyState.title).toBeVisible();
+    await expect(logs.emptyState.message).toBeVisible();
     await expect(logs.rows).toHaveCount(0);
+
+    await logs.emptyState.resetFiltersButton.click();
+    await expect(logs.searchInput).toBeEmpty();
+    await expect(logs.activityFilter.trigger).toContainText('Select Activity');
+    await expect(logs.startState.title).toBeVisible();
 
     await test.step('Search log มีคำค้นและจำนวนผลลัพธ์', async () => {
       const query = {
@@ -224,6 +235,39 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     const monthAndYear = bangkokDmy(to).slice(3);
     expect((await logs.columnTexts('Date')).every((date) => date.includes(monthAndYear))).toBe(true);
   });
+});
 
-  todo('เปลี่ยนปีแล้วล้างช่วงวันที่และข้อมูล (รอข้อมูลปีอื่นบน UAT: dropdown มีเฉพาะปีที่มีข้อมูล)');
+test.describe('TS01-TC04 ตรวจสอบ Sorting และ Pagination รายการผู้ใช้งาน', () => {
+  // Every Access log of any page: many users, objects and descriptions, and always more than 20
+  test.beforeEach(async ({ activityLogPage: logs }) => {
+    await logs.query({ activity: 'Access' });
+    await expect(logs.rows.first()).toBeVisible();
+  });
+
+  // Date and Company need their format (date order, "+n" badges); compared once seen on the real page
+  const TEXT_COLUMNS: LogColumn[] = ['Email', 'Name', 'Role', 'Activity', 'Object', 'Description'];
+
+  for (const column of TEXT_COLUMNS) {
+    test(`เรียงตาม ${column} ได้ทั้ง 2 ทิศทาง`, async ({ activityLogPage: logs }) => {
+      await logs.columnHeader(column).click();
+      await expect.poll(async () => isSorted(await logs.columnTexts(column), 'asc')).toBe(true);
+
+      await logs.columnHeader(column).click();
+      await expect.poll(async () => isSorted(await logs.columnTexts(column), 'desc')).toBe(true);
+    });
+  }
+
+  todo('เรียงตาม Date และ Company (รอดูรูปแบบข้อมูลบนหน้าจริง)');
+
+  test('เปลี่ยน Rows per page และเปลี่ยนหน้าได้ถูกต้อง โดยตัวกรองยังอยู่', async ({ activityLogPage: logs }) => {
+    await expectPaging(logs.pagination, logs.rows);
+
+    expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
+  });
+
+  test('อยู่หน้า 2 แล้วค้นหา กลับไปหน้า 1 ของผลลัพธ์', async ({ activityLogPage: logs }) => {
+    await expectSearchFromPage2(logs.pagination, () =>
+      logs.searchBy('Email', credentialsFor('system-admin').email),
+    );
+  });
 });

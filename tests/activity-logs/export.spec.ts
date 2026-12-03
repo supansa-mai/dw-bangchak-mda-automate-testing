@@ -62,11 +62,12 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถ Export Ac
 
     await logs.searchBy('Email', `auto.${randomLetters(8).toLowerCase()}`);
 
-    await expect(logs.noMatch).toBeVisible();
+    await expect(logs.emptyState.title).toBeVisible();
     await expect(logs.exportButton).toBeDisabled();
   });
 
   test('สร้างไฟล์ไม่สำเร็จ แสดง toast error กลางของระบบ', async ({ page, activityLogPage: logs }) => {
+    test.fixme(true, 'On Hold (RR-28: ข้อความ error รอยืนยัน)');
     await logs.query(OWN_ACCESS);
     await expect(logs.rows.first()).toBeVisible();
     // Verify on the real page: the export request's URL

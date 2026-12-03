@@ -1,5 +1,8 @@
 import { test, expect, todo } from '@fixtures';
 import { credentialsFor } from '@config/auth';
+import { testUsers } from '@config/test-users';
+import { expectPaging, expectSearchFromPage2 } from '@helpers/pagination';
+import { resetTestUsers } from '@helpers/test-users';
 import { uniqueName } from '@helpers/test-data';
 import { isSorted } from '@helpers/table';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
@@ -62,7 +65,21 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
     }
   });
 
-  todo('ผู้ใช้หลาย Company แสดง 2 บริษัทและ badge "+n" (รอ test user ที่มี 3 บริษัทขึ้นไป)');
+  test.describe('ผู้ใช้หลาย Company', () => {
+    test.afterEach(async ({ openAs }) => {
+      await resetTestUsers(openAs);
+    });
+
+    test('คอลัมน์ Company แสดง 2 บริษัทและ badge "+n" สำหรับที่เหลือ', async ({ userManagementPage: users }) => {
+      const email = testUsers.approved;
+
+      await users.editUser(email, { role: 'End User', companies: ['BCP', 'BCPG', 'BBGI'] });
+
+      await users.search(email);
+      await expect(users.cell(email, 'Company')).toContainText('BCP, BCPG');
+      await expect(users.cell(email, 'Company')).toContainText('+1');
+    });
+  });
 
   // Jira CBM-24 still has Access logs waiting for dev to confirm
   test('บันทึก Access log เมื่อเข้าหน้า', async ({ userManagementPage: users, activityLogPage: logs }) => {
@@ -89,8 +106,6 @@ test.describe('TS01-TC02 ตรวจสอบการเรียงลำด�
     expect(ranks).not.toContain(-1);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
   });
-
-  todo('ตัวกรองช่วงวันที่ default เป็นปีปัจจุบัน (Expected ใน sheet ยังเป็น xxx รอยืนยัน)');
 });
 
 test.describe('TS01-TC03 การค้นหาและกรองผู้ใช้งาน', () => {
@@ -148,12 +163,21 @@ test.describe('TS01-TC03 การค้นหาและกรองผู้�
     await expect(users.emptyState.title).toBeVisible();
   });
 
-  test('ค้นหาคำที่ไม่มีในระบบ แสดง Search not found', async ({ userManagementPage: users }) => {
+  test('ค้นหาคำที่ไม่มีในระบบ แสดง Search not found และ Reset Filters ล้างทุกเงื่อนไข', async ({
+    userManagementPage: users,
+  }) => {
+    await users.statusFilter.select('Approved');
     await users.search(uniqueName('NotFound'));
 
     await expect(users.emptyState.title).toBeVisible();
     await expect(users.emptyState.message).toBeVisible();
     await expect(users.rows).toHaveCount(0);
+
+    await users.emptyState.resetFiltersButton.click();
+
+    await expect(users.searchInput).toBeEmpty();
+    await expect(users.statusFilter.trigger).toContainText('All Statuses');
+    await expect(users.rows.first()).toBeVisible();
   });
 
   test('เลือกค่าใหม่ แทนค่าเดิมในตัวกรอง', async ({ userManagementPage: users }) => {
@@ -215,29 +239,14 @@ test.describe('TS01-TC04 ตรวจสอบ Sorting และ Pagination ร�
   todo('เรียงตาม Company และ Created Date (รอดูรูปแบบข้อมูลบนหน้าจริง)');
 
   test('เปลี่ยน Rows per page และเปลี่ยนหน้าได้ถูกต้อง โดยตัวกรองยังอยู่', async ({ userManagementPage: users }) => {
-    const { pagination } = users;
     await users.statusFilter.select('Approved');
 
-    // Verify on the real page: which Rows per page options exist (sheet says XX)
-    await pagination.setRowsPerPage(10);
-    await expect(users.rows).toHaveCount(10);
-    await expect(pagination.range).toHaveText(/^1-10 of \d+$/);
-    const total = await pagination.total();
-
-    await test.step('หน้าถัดไป / ก่อนหน้า', async () => {
-      await pagination.nextPage.click();
-      await expect(pagination.range).toHaveText(new RegExp(`^11-${Math.min(20, total)} of ${total}$`));
-      await pagination.previousPage.click();
-      await expect(pagination.range).toHaveText(`1-10 of ${total}`);
-    });
-
-    await test.step('หน้าสุดท้าย / หน้าแรก', async () => {
-      await pagination.lastPage.click();
-      await expect(pagination.range).toHaveText(new RegExp(`^\\d+-${total} of ${total}$`));
-      await pagination.firstPage.click();
-      await expect(pagination.range).toHaveText(`1-10 of ${total}`);
-    });
+    await expectPaging(users.pagination, users.rows);
 
     await expect.poll(async () => new Set(await users.columnTexts('Status'))).toEqual(new Set(['Approved']));
+  });
+
+  test('อยู่หน้า 2 แล้วค้นหา กลับไปหน้า 1 ของผลลัพธ์', async ({ userManagementPage: users }) => {
+    await expectSearchFromPage2(users.pagination, () => users.search(testUsers.approved));
   });
 });

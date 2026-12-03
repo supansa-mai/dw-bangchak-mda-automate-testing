@@ -2,13 +2,11 @@ import { test, expect } from '@fixtures';
 import { credentialsFor } from '@config/auth';
 import { testUsers } from '@config/test-users';
 import { expectNewLog } from '@helpers/activity-log';
+import { resetTestUsers } from '@helpers/test-users';
 import type { LogQuery } from '@pages/activity-log.page';
 import { TOAST_USER_EDITED } from '@pages/user-management.page';
 
 test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
-// Every test turns the same Azure test user off and on, so they must not run at the same time
-test.describe.configure({ mode: 'serial' });
 
 const editUserLogs = (): LogQuery => ({
   email: credentialsFor('system-admin').email,
@@ -20,9 +18,8 @@ test.beforeEach(async ({ userManagementPage: users }) => {
   await users.goto();
 });
 
-test.afterEach(async ({ userManagementPage: users }) => {
-  await users.goto();
-  await users.ensureActive(testUsers.status);
+test.afterEach(async ({ openAs }) => {
+  await resetTestUsers(openAs);
 });
 
 test.describe('TS04-TC01 การปิดการใช้งานผู้ใช้งาน (Inactive)', () => {
@@ -30,7 +27,7 @@ test.describe('TS04-TC01 การปิดการใช้งานผู้�
     userManagementPage: users,
     activityLogPage: logs,
   }) => {
-    const email = testUsers.status;
+    const email = testUsers.approved;
     const before = await logs.count(editUserLogs());
     await users.goto();
     await users.search(email);
@@ -52,7 +49,7 @@ test.describe('TS04-TC01 การปิดการใช้งานผู้�
   });
 
   test('กด Cancel ใน modal ยืนยัน ไม่บันทึก Activation คงเดิม', async ({ userManagementPage: users }) => {
-    const email = testUsers.status;
+    const email = testUsers.approved;
     const dialog = users.editDialog;
     await users.openEditDialog(email);
     await dialog.accountStatusToggle.uncheck();
@@ -70,7 +67,7 @@ test.describe('TS04-TC02 การเปิดการใช้งานผู�
     userManagementPage: users,
     activityLogPage: logs,
   }) => {
-    const email = testUsers.status;
+    const email = testUsers.approved;
     await users.setAccountStatus(email, false);
     await expect(users.cell(email, 'Activation')).toHaveText('Inactive');
     const name = await users.cell(email, 'Name').innerText();

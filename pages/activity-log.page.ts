@@ -1,4 +1,5 @@
 import type { Download, Locator, Page } from '@playwright/test';
+import { EmptyStateComponent } from '@pages/components/empty-state.component';
 import { SelectFilter } from '@pages/components/select-filter.component';
 import { PaginationComponent } from '@pages/components/pagination.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
@@ -80,7 +81,7 @@ export class ActivityLogPage {
   readonly objectFilter: SelectFilter;
   /** Shown before any search or filter: the page loads no logs until then */
   readonly startState: { title: Locator; message: Locator };
-  readonly noMatch: Locator;
+  readonly emptyState: EmptyStateComponent;
   readonly table: Locator;
   readonly rows: Locator;
   readonly pagination: PaginationComponent;
@@ -104,7 +105,7 @@ export class ActivityLogPage {
       title: page.getByText('Search or filter to view activity', { exact: true }),
       message: page.getByText('Enter an email or name, or select a filter, to load activity logs.'),
     };
-    this.noMatch = page.getByText('No matching activity', { exact: true });
+    this.emptyState = new EmptyStateComponent(page);
     this.table = page.getByRole('table');
     this.rows = this.table.getByRole('row').filter({ has: page.getByRole('cell') });
     this.pagination = new PaginationComponent(page);
@@ -187,10 +188,10 @@ export class ActivityLogPage {
     if (object !== undefined) await this.objectFilter.select(object);
   }
 
-  /** Number of logs the current search shows, across all pages (0 = "No matching activity") */
+  /** Number of logs the current search shows, across all pages (0 = "Search not found") */
   async resultCount() {
-    await this.rows.first().or(this.noMatch).waitFor();
-    return (await this.noMatch.isVisible()) ? 0 : this.pagination.total();
+    await this.rows.first().or(this.emptyState.title).waitFor();
+    return (await this.emptyState.title.isVisible()) ? 0 : this.pagination.total();
   }
 
   /** Opens the page fresh, runs `query` and returns how many logs match */

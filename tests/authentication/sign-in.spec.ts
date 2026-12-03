@@ -1,4 +1,5 @@
 import { test, expect } from '@fixtures';
+import { SessionExpiredComponent } from '@pages/components/session-expired.component';
 
 test.use({ role: null });
 
@@ -12,11 +13,18 @@ test.describe('TS01-TC01 ผู้ใช้งานสามารถเห็�
     await expect(page.getByRole('textbox')).toHaveCount(0);
   });
 
-  test('เปิดหน้าอื่นโดยตรงโดยไม่มี session ถูกพากลับหน้า Sign in', async ({ page, signInPage }) => {
+  test('เปิดหน้าอื่นโดยตรงโดยไม่มี session แสดง Session Expired และกลับหน้า Sign in ได้', async ({
+    page,
+    signInPage,
+  }) => {
+    const expired = new SessionExpiredComponent(page);
+
     await page.goto('/user-management');
 
+    await expect(expired.title).toBeVisible();
+    await expect(page.getByRole('table')).toBeHidden();
+    await expired.backToSignInButton.click();
     await expect(signInPage.signInWithMicrosoftButton).toBeVisible();
-    await expect(page).not.toHaveURL(/user-management/);
   });
 });
 

@@ -47,7 +47,7 @@ npm test                                             # everything except @uses-u
 npx playwright test tests/authentication -g "TS01-TC01"
 npm run test:smoke                                   # @smoke only
 npm run test:no-data                                 # also skip @creates-data (no new companies)
-npm run test:use-up-users                            # only the approve tests that use up pool users (7 per run)
+npm run test:use-up-users                            # only the tests that use up pool users (4 per run)
 npm run test:ui                                      # UI mode for debugging
 npm run report                                       # open last HTML report (traces on failure)
 VIDEO=1 npx playwright test -g "TS01-TC01"           # record video of every test, slowed down (evidence)
@@ -92,8 +92,9 @@ test.describe('TS02-TC01 ระบบพาไปหน้า Home ตาม Rol
 
 - **describe** = `TSxx-TCxx <description from the sheet>`; **test** title = short outcome (Thai OK).
 - **Locators**: `getByRole` > `getByLabel` / `getByText` > `getByTestId` > CSS (last resort, comment why).
-- **Assertions** live in specs; page objects only hold locators and actions. The one shared check is
-  `helpers/activity-log.ts`, used by every spec that verifies its own activity log.
+- **Assertions** live in specs; page objects only hold locators and actions. The shared checks are
+  `helpers/activity-log.ts` (every spec that verifies its own activity log) and `helpers/pagination.ts` (the paging
+  rows every list tab has).
 - **Activity logs** are checked in the spec whose action writes them (Create company → add-company.spec). Find a log
   by a text only that test writes (`expectLogged`); when the text repeats between runs, count before the action
   (`expectNewLog`).
@@ -104,11 +105,15 @@ test.describe('TS02-TC01 ระบบพาไปหน้า Home ตาม Rol
   env that can't be deleted (companies), skipped by `npm run test:no-data`; `@uses-up-users` = approves pool users
   for good (see below), never run unless asked for with `npm run test:use-up-users`.
 - Data the tests create gets a readable unique name starting with `AUTO`, e.g. `AUTO Star Power UIOM` (`uniqueName()` in `helpers/test-data.ts`), so it can be found and cleaned up.
-- Users can't be created (they come from the Azure sync), so User Management tests use dedicated test users from
-  `config/test-users.ts` and put them back in `afterEach` (reject → Unassigned, toggle → Active). Each user belongs to
-  one spec file, and that file runs `serial`. Approving a user can't be undone, so those cases take still-Unassigned
-  users from a pool in `.env` (`USER_APPROVE_POOL_EMAILS`, `USER_SYSADMIN_POOL_EMAILS`) and use them up: 7 per full
-  run. Top the pools up when a test says they ran out.
+- Users can't be created (they come from the Azure sync), so User Management tests share 3 test users from
+  `config/test-users.ts` (2 Unassigned, 1 Approved End User of BCP) and put them back after each test with
+  `resetTestUsers()` (`helpers/test-users.ts`: reject → Unassigned, End User + BCP, Active). The specs in
+  `tests/user-management` run one at a time (the `user-management` project, `workers: 1`), so they never touch the
+  same user at once. Approving a user or making it System Admin can't be undone, so those cases take still-Unassigned
+  users from `USER_POOL_EMAILS` and use them up: 4 per run of `npm run test:use-up-users`. Top the pool up when a test
+  says it ran out; a used-up user (Approved) can serve as `USER_APPROVED_EMAIL`.
+- Companies can't be deleted, so one test (`edit-company.spec.ts`) adds a parent and a child company and runs every
+  add and edit case on them: 2 new companies per run.
 - A sheet case that can't be written yet (waits for another page or a decision) → `todo('<what> (รอ <what>)')`.
 - A case that stays manual (Azure sync, signing in as a test user behind MFA, states that can't be set up safely on
   UAT) is not in the specs: its sheet row gets Note `Manual: <reason>`.
