@@ -19,7 +19,7 @@ test.describe('TS01-TC01 ผู้ใช้งานสามารถเห็�
   }) => {
     const expired = new SessionExpiredComponent(page);
 
-    await page.goto('/user-management');
+    await page.goto('/dashboard/users');
 
     await expect(expired.title).toBeVisible();
     await expect(page.getByRole('table')).toBeHidden();
@@ -44,7 +44,8 @@ test.describe('TS01-TC02 การเข้าสู่ระบบสำเร�
     test('เปิดระบบแล้วไปหน้า Home ตาม Role ทันที', async ({ page, signInPage }) => {
       await signInPage.goto();
 
-      await expect(page.getByRole('heading', { name: 'Workspace', level: 1 })).toBeVisible();
+      // The Workspace page has no heading yet (placeholder), so check where the app landed
+      await expect(page).toHaveURL(/\/dashboard\/workspace/);
       await expect(signInPage.signInWithMicrosoftButton).toBeHidden();
     });
   });

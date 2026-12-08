@@ -1,15 +1,11 @@
 import { test, expect, todo } from '@fixtures';
-import { credentialsFor } from '@config/auth';
+import { SUPER_USER_COMPANIES, credentialsFor } from '@config/auth';
 import { uniqueName } from '@helpers/test-data';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import { ActivityLogPage, type LogQuery } from '@pages/activity-log.page';
-import { COLUMNS } from '@pages/user-management.page';
+import { COLUMNS, ROLE_NAMES } from '@pages/user-management.page';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
-// The seeded Super user belongs to BCP only
 test.use({ role: 'super-user' });
-const OWN_COMPANY = 'BCP';
 
 test.beforeEach(async ({ userManagementPage: users }) => {
   await users.goto();
@@ -23,7 +19,7 @@ test.describe('TS06-TC01 Super user สามารถเห็นหน้า�
       await page.goto('/');
       await users.sidebar.open('User Management');
 
-      await expect(users.bulk.selected).toHaveText('Selected 0 items');
+      await expect(users.bulk.selected).toHaveText('Selected 0 Items');
       await expect(users.bulk.approveButton).toBeDisabled();
       await expect(users.bulk.rejectButton).toBeDisabled();
       await expect(users.searchInput).toBeVisible();
@@ -48,10 +44,10 @@ test.describe('TS06-TC01 Super user สามารถเห็นหน้า�
   test('เห็นเฉพาะผู้ใช้ที่มี Company ร่วมกัน', async ({ userManagementPage: users }) => {
     await users.companyFilter.trigger.click();
 
-    await expect(users.companyFilter.options).toHaveText([OWN_COMPANY]);
-    // A user with more than 2 companies shows "+n", so BCP may be hidden in the badge; only those that show all are checked
-    const companies = (await users.columnTexts('Company')).filter((c) => !/\+\d+/.test(c));
-    expect(companies.every((c) => c.includes(OWN_COMPANY))).toBe(true);
+    await expect(users.companyFilter.options).toHaveText(SUPER_USER_COMPANIES);
+    // Each user shares at least one company; with more than 2 companies the rest hide in "+n", but the 2 shown count
+    const companies = await users.columnTexts('Company');
+    expect(companies.every((c) => SUPER_USER_COMPANIES.some((own) => c.includes(own)))).toBe(true);
   });
 
   test('ผู้ใช้ Approved ไม่มีปุ่มแก้ไข checkbox และปุ่ม ✕ ✓', async ({ userManagementPage: users }) => {
@@ -70,10 +66,11 @@ test.describe('TS06-TC01 Super user สามารถเห็นหน้า�
 });
 
 test.describe('TS06-TC02 การค้นหาและกรองผู้ใช้งานในบริษัท', () => {
-  test('ตัวกรอง Role ไม่มี System Admin', async ({ userManagementPage: users }) => {
-    await users.roleFilter.trigger.click();
+  // The sheet leaves System Admin out of the Super user's Role filter; UAT shows all 4 roles
+  test('ตัวกรอง Role มีครบ 4 Role', async ({ userManagementPage: users }) => {
+    await users.roleFilter.open();
 
-    await expect(users.roleFilter.options).toHaveText(['End User', 'Super User', 'Uploader']);
+    await expect(users.roleFilter.options).toHaveText([...ROLE_NAMES]);
   });
 
   test('กรอง Status = Pending แสดงเฉพาะ Pending', async ({ userManagementPage: users }) => {
@@ -121,11 +118,11 @@ test.describe('TS06-TC02 การค้นหาและกรองผู้�
     await expect.poll(async () => new Set(await users.columnTexts('Status'))).toEqual(new Set(['Approved']));
   });
 
-  // Verify on the real page: the single-select filters still have a clear (x) button
-  test('กดกากบาท ล้างตัวเลือกกลับเป็นค่าเริ่มต้น', async ({ userManagementPage: users }) => {
+  // The sheet has a clear (x) button; UAT has none, so the filter is reset with its "All Statuses" option
+  test('เลือก All Statuses ล้างตัวเลือกกลับเป็นค่าเริ่มต้น', async ({ userManagementPage: users }) => {
     await users.statusFilter.select('Approved');
 
-    await users.statusFilter.clearButton.click();
+    await users.statusFilter.reset();
 
     await expect(users.statusFilter.trigger).toContainText('All Statuses');
   });

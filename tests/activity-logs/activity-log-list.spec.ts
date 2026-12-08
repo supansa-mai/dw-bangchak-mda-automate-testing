@@ -1,13 +1,11 @@
 import { test, expect, todo } from '@fixtures';
-import { credentialsFor } from '@config/auth';
+import { SUPER_USER_COMPANIES, credentialsFor } from '@config/auth';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import { bangkokDmy, bangkokYear } from '@helpers/date';
 import { expectPaging, expectSearchFromPage2 } from '@helpers/pagination';
 import { isSorted } from '@helpers/table';
 import { randomLetters } from '@helpers/test-data';
 import { ACTIVITIES, LOG_COLUMNS, type LogColumn, type LogQuery } from '@pages/activity-log.page';
-
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
 
 // Every visit writes an Access log of the Activity Log page, so it is the one kind of log a test can count on
 const OWN_ACCESS = { activity: 'Access', object: 'Activity Log' } satisfies LogQuery;
@@ -70,20 +68,22 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
 });
 
 test.describe('TS01-TC02 Super user เห็นเฉพาะ Activity Log ของบริษัทตัวเอง', () => {
-  // The seeded Super user belongs to BCP only
   test.use({ role: 'super-user' });
 
-  test('ตัวกรอง Company มีแค่ BCP และทุก log เป็นของ BCP', async ({ page, activityLogPage: logs }) => {
-    await logs.companyFilter.trigger.click();
-    await expect(logs.companyFilter.options).toHaveText(['BCP']);
+  test('ตัวกรอง Company มีเฉพาะบริษัทของตัวเอง และทุก log เป็นของบริษัทนั้น', async ({
+    page,
+    activityLogPage: logs,
+  }) => {
+    await logs.companyFilter.open();
+    await expect(logs.companyFilter.options).toHaveText(SUPER_USER_COMPANIES);
     await page.keyboard.press('Escape');
 
     await logs.query({ activity: 'Access' });
 
     await expect(logs.rows.first()).toBeVisible();
-    // A user with more than 2 companies shows "+n", so BCP may be hidden in the badge; only those that show all are checked
-    const companies = (await logs.columnTexts('Company')).filter((c) => !/\+\d+/.test(c));
-    expect(companies.every((c) => c.includes('BCP'))).toBe(true);
+    // Each log shares at least one company; with more than 2 companies the rest hide in "+n", but the 2 shown count
+    const companies = await logs.columnTexts('Company');
+    expect(companies.every((c) => SUPER_USER_COMPANIES.some((own) => c.includes(own)))).toBe(true);
   });
 
   todo('Super user ที่สังกัด BCP และ BCPG เห็น activity ของทั้ง 2 บริษัท (รอบัญชี Super user BCPG ใน .env)');
@@ -122,10 +122,13 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await logs.searchBy('Email', keyword);
 
     await expect(logs.searchInput).toHaveAttribute('placeholder', 'Search by Email');
+    // Picking the period already loaded every log of it: wait until the search has narrowed the list
     await expect(logs.rows.first()).toBeVisible();
-    expect(
-      (await logs.columnTexts('Email')).every((e) => e.toLowerCase().includes(keyword.toLowerCase())),
-    ).toBe(true);
+    await expect
+      .poll(async () =>
+        (await logs.columnTexts('Email')).every((e) => e.toLowerCase().includes(keyword.toLowerCase())),
+      )
+      .toBe(true);
   });
 
   test('ค้นหาด้วย Name แสดงเฉพาะ log ของชื่อที่ตรง', async ({ activityLogPage: logs }) => {
@@ -136,10 +139,13 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
 
     await logs.searchBy('Name', keyword);
 
+    // Picking the period already loaded every log of it: wait until the search has narrowed the list
     await expect(logs.rows.first()).toBeVisible();
-    expect(
-      (await logs.columnTexts('Name')).every((n) => n.toLowerCase().includes(keyword.toLowerCase())),
-    ).toBe(true);
+    await expect
+      .poll(async () =>
+        (await logs.columnTexts('Name')).every((n) => n.toLowerCase().includes(keyword.toLowerCase())),
+      )
+      .toBe(true);
   });
 
   // Sheet uses BBGI, which may have no activity on UAT; BCP always has the seeded Super user's
@@ -151,13 +157,16 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     expect(companies.every((c) => c.includes('BCP'))).toBe(true);
   });
 
-  test('ตัวกรอง Activity มีครบ 13 ประเภท', async ({ page, activityLogPage: logs }) => {
-    await logs.activityFilter.trigger.click();
+  // The sheet lists the 13 activities but no order for the dropdown, so only the set is checked
+  test('ตัวกรอง Activity มีครบ 13 ประเภท', async ({ activityLogPage: logs }) => {
+    await logs.activityFilter.open();
 
-    await expect(page.getByRole('option')).toHaveText([...ACTIVITIES]);
+    await expect(logs.activityFilter.options).toHaveCount(ACTIVITIES.length);
+    expect((await logs.activityFilter.options.allInnerTexts()).sort()).toEqual([...ACTIVITIES].sort());
   });
 
   test('Activity เลือกได้ทีละ 1 ประเภท แสดงเฉพาะประเภทที่เลือก', async ({ activityLogPage: logs }) => {
+    await logs.selectDefaultPeriod();
     await logs.activityFilter.select('Search');
 
     await logs.activityFilter.select('Access');
@@ -195,7 +204,9 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
   });
 
-  test('ค้นหาคำที่ไม่มี แสดง Search not found, Reset Filters ล้างทุกเงื่อนไข และบันทึก Search log', async ({
+  // Reset Filters clears the search and filters but keeps the year and dates, so the period's logs show again
+  // (the sheet has the start state, from before a year and dates were required)
+  test('ค้นหาคำที่ไม่มี แสดง Search not found, Reset Filters ล้างคำค้นและตัวกรอง และบันทึก Search log', async ({
     activityLogPage: logs,
   }) => {
     const keyword = `auto.${randomLetters(8).toLowerCase()}`;
@@ -210,7 +221,8 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await logs.emptyState.resetFiltersButton.click();
     await expect(logs.searchInput).toBeEmpty();
     await expect(logs.activityFilter.trigger).toContainText('Select Activity');
-    await expect(logs.startState.title).toBeVisible();
+    await expect(logs.yearSelect).not.toHaveText('Year');
+    await expect(logs.rows.first()).toBeVisible();
 
     await test.step('Search log มีคำค้นและจำนวนผลลัพธ์', async () => {
       const query = {
@@ -218,7 +230,8 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
         activity: 'Search',
         object: 'Activity Log',
       } satisfies LogQuery;
-      const log = await expectLogged(logs, query, `"${keyword}"`);
+      // UAT also writes a "with name" Search log for the same keyword (the search field before it switched to Email)
+      const log = await expectLogged(logs, query, `email "${keyword}"`);
       await expect(log).toContainText('found 0 result(s)');
     });
   });

@@ -6,8 +6,8 @@ export class SessionExpiredComponent {
   readonly backToSignInButton: Locator;
 
   constructor(page: Page) {
-    // Verify on the real page: whether the title is a heading and Back to Sign in a button or a link
-    this.title = page.getByText('Session Expired', { exact: true });
+    // A heading on UAT (/session-expired); the page's route announcer repeats the text in an alert, so not getByText
+    this.title = page.getByRole('heading', { name: 'Session Expired', level: 1 });
     this.backToSignInButton = page
       .getByRole('button', { name: 'Back to Sign in' })
       .or(page.getByRole('link', { name: 'Back to Sign in' }));

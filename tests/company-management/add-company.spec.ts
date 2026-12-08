@@ -1,7 +1,8 @@
 import { test, expect } from '@fixtures';
 import { uniqueName } from '@helpers/test-data';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
+// Saving a duplicate name creates a company that can't be deleted if the app lets it through: check by hand first
+const UNSAFE_DUPLICATE_SUBMIT = 'Submits a duplicate name on UAT: check by hand that the app blocks it first';
 
 test.beforeEach(async ({ companyManagementPage: companies }) => {
   await companies.goto();
@@ -15,7 +16,7 @@ test.describe('TS02-TC01 System Admin สามารถเพิ่มบริ
 
     await expect(dialog.root).toBeVisible();
     await expect(dialog.companyNameInput).toBeEmpty();
-    await expect(dialog.mainCompanyInput).toBeEmpty();
+    await expect(dialog.mainCompanyInput).toHaveText('Select Main Company');
     await expect(dialog.cancelButton).toBeVisible();
     await expect(dialog.submitButton).toBeVisible();
   });
@@ -47,18 +48,18 @@ test.describe('TS02-TC02 ตรวจสอบ Main Company dropdown (Optional)'
     await expect(dialog.mainCompanyOption('BBGI')).toBeVisible();
     await expect(dialog.mainCompanyOption('BCP')).toBeHidden();
     await dialog.mainCompanyOption('BBGI').click();
-    await expect(dialog.mainCompanyInput).toHaveValue('BBGI');
+    await expect(dialog.mainCompanyInput).toHaveText('BBGI');
   });
 
   test('ลบ Main Company ที่เลือกออกได้', async ({ companyManagementPage: companies }) => {
     const dialog = companies.addDialog;
     await dialog.selectMainCompany('BCP');
-    await expect(dialog.mainCompanyInput).toHaveValue('BCP');
+    await expect(dialog.mainCompanyInput).toHaveText('BCP');
 
     await dialog.mainCompanyClearButton.click();
 
-    await expect(dialog.mainCompanyInput).toHaveValue('');
-    await expect(dialog.mainCompanyInput).toHaveAttribute('placeholder', 'Select Main Company');
+    await expect(dialog.mainCompanyInput).toHaveText('Select Main Company');
+    await expect(dialog.mainCompanyClearButton).toBeHidden();
   });
 });
 
@@ -77,6 +78,7 @@ test.describe('TS02-TC03 ตรวจสอบ validation ของ Company Name
   });
 
   test('ชื่อซ้ำกับบริษัทที่มีอยู่ แสดง error และไม่บันทึก', async ({ companyManagementPage: companies }) => {
+    test.fixme(true, UNSAFE_DUPLICATE_SUBMIT);
     const dialog = companies.addDialog;
     await companies.openAddDialog();
     await dialog.fill({ name: 'BCP' });
@@ -90,6 +92,7 @@ test.describe('TS02-TC03 ตรวจสอบ validation ของ Company Name
 
   // Names are compared as typed, without trimming (RR-07)
   test('ชื่อซ้ำที่มีเว้นวรรคหน้า/หลัง แสดง error และไม่บันทึก', async ({ companyManagementPage: companies }) => {
+    test.fixme(true, UNSAFE_DUPLICATE_SUBMIT);
     const dialog = companies.addDialog;
     await companies.openAddDialog();
     await dialog.fill({ name: ' BCP ' });

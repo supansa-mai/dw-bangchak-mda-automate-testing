@@ -1,9 +1,7 @@
 import { test, expect } from '@fixtures';
-import type { Role } from '@config/auth';
+import { HOME_URL, type Role } from '@config/auth';
 import { AccessDeniedComponent } from '@pages/components/access-denied.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
-
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
 
 // Menu names as in the Figma sidebar ("Datasource Management", "Report&Section"); the sheet's site map words them differently
 const ALL_MENUS = [
@@ -65,7 +63,7 @@ test.describe('TS02-TC01 ระบบพาไปหน้า Home ตาม Rol
 
         await page.goto('/');
 
-        await expect(page.getByRole('heading', { name: home, level: 1 })).toBeVisible();
+        await expect(page).toHaveURL(HOME_URL[role]);
         for (const menu of menus) await expect(sidebar.menu(menu)).toBeVisible();
         for (const menu of ALL_MENUS.filter((m) => !menus.includes(m)))
           await expect(sidebar.menu(menu)).toBeHidden();
@@ -75,39 +73,35 @@ test.describe('TS02-TC01 ระบบพาไปหน้า Home ตาม Rol
 });
 
 /** Pages a role may not open, and the button the Access denied page offers back to its home */
-const DENIED: { role: Role; label: string; paths: string[]; back: string; home: string }[] = [
+const DENIED: { role: Role; label: string; paths: string[]; back: string }[] = [
   {
     role: 'end-user',
     label: 'End user',
-    paths: ['/company-management'],
+    paths: ['/dashboard/company-management'],
     back: 'Back to Workspace',
-    home: 'Workspace',
   },
   {
     role: 'uploader',
     label: 'Uploader',
-    paths: ['/user-management', '/activity-log'],
+    paths: ['/dashboard/users', '/dashboard/activity-log'],
     back: 'Back to Data source',
-    home: 'Datasource Management',
   },
   {
     role: 'super-user',
     label: 'Super user',
-    paths: ['/company-management'],
+    paths: ['/dashboard/company-management'],
     back: 'Back to Workspace',
-    home: 'Workspace',
   },
   {
     role: 'system-admin',
     label: 'System Admin',
-    paths: ['/workspace'],
+    paths: ['/dashboard/workspace'],
     back: 'Back to User Management',
-    home: 'User Management',
   },
 ];
 
 test.describe('TS02-TC02 ตรวจสอบการเข้าหน้าที่ไม่มีสิทธิ์ผ่าน URL / API โดยตรง', () => {
-  for (const { role, label, paths, back, home } of DENIED) {
+  for (const { role, label, paths, back } of DENIED) {
     test.describe(label, () => {
       test.use({ role });
 
@@ -119,7 +113,7 @@ test.describe('TS02-TC02 ตรวจสอบการเข้าหน้า�
 
           await expect(denied.title).toBeVisible();
           await denied.backButton(back).click();
-          await expect(page.getByRole('heading', { name: home, level: 1 })).toBeVisible();
+          await expect(page).toHaveURL(HOME_URL[role]);
         });
       }
     });

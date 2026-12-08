@@ -14,6 +14,7 @@ export class CompanyDialogComponent {
   readonly root: Locator;
   readonly companyNameInput: Locator;
   readonly mainCompanyInput: Locator;
+  readonly mainCompanySearchInput: Locator;
   readonly mainCompanyClearButton: Locator;
   readonly duplicateNameError: Locator;
   readonly cancelButton: Locator;
@@ -27,31 +28,37 @@ export class CompanyDialogComponent {
     this.root = page.getByRole('dialog', {
       name: mode === 'add' ? 'Add new company' : 'Edit company detail',
     });
-    this.companyNameInput = this.root.getByLabel('Company Name');
-    this.mainCompanyInput = this.root.getByRole('combobox', { name: /Main Company/ });
-    // Verify on the real page: the clear (x) of the Main Company field, not the one of Company Name
-    this.mainCompanyClearButton = this.root.getByRole('button', { name: /clear main company/i });
+    this.companyNameInput = this.root.getByRole('textbox', { name: /^Company Name/ });
+    // A button that shows the picked company, or "Select Main Company" when none
+    this.mainCompanyInput = this.root.getByRole('button', { name: 'Main Company (Optional)', exact: true });
+    this.mainCompanySearchInput = this.root.getByRole('textbox', { name: 'Search Company' });
+    this.mainCompanyClearButton = this.root.getByRole('button', { name: 'Clear Main Company (Optional)' });
     this.duplicateNameError = this.root.getByText('This company already exists.', { exact: true });
     this.cancelButton = this.root.getByRole('button', { name: 'Cancel', exact: true });
     this.closeButton = this.root.getByRole('button', { name: 'Close', exact: true });
     this.submitButton = this.root.getByRole('button', { name: mode === 'add' ? 'Add' : 'Save', exact: true });
   }
 
-  /** Options of the Main Company list; the list may be rendered outside the dialog */
+  private get mainCompanyList() {
+    return this.root.getByRole('listbox', { name: 'Main Company (Optional)' });
+  }
+
   mainCompanyOption(name: string) {
-    return this.page.getByRole('option', { name, exact: true });
+    return this.mainCompanyList.getByRole('option', { name, exact: true });
   }
 
   get mainCompanyOptions() {
-    return this.page.getByRole('option');
+    return this.mainCompanyList.getByRole('option');
   }
 
   async openMainCompanyList() {
     await this.mainCompanyInput.click();
   }
 
+  /** Types in the list's "Search Company" box; opens the list first if it is closed */
   async searchMainCompany(keyword: string) {
-    await this.mainCompanyInput.fill(keyword);
+    if (!(await this.mainCompanySearchInput.isVisible())) await this.openMainCompanyList();
+    await this.mainCompanySearchInput.fill(keyword);
   }
 
   async selectMainCompany(name: string) {
@@ -86,8 +93,9 @@ export class CompanyManagementPage {
     this.heading = page.getByRole('heading', { name: 'Company Management', level: 1 });
     this.addNewCompanyButton = page.getByRole('button', { name: 'Add New Company' });
     this.searchInput = page.getByPlaceholder('Search by Company Name');
-    this.table = page.getByRole('table');
-    this.rows = this.table.getByRole('row').filter({ has: page.getByRole('cell') });
+    // A section of role=row divs, not a <table>: data rows have plain divs for cells
+    this.table = page.getByRole('region', { name: 'ตารางบริษัท' });
+    this.rows = this.table.getByRole('row').filter({ hasNot: page.getByRole('columnheader') });
     this.emptyState = new EmptyStateComponent(page);
     this.pagination = new PaginationComponent(page);
     this.addDialog = new CompanyDialogComponent(page, 'add');
@@ -97,30 +105,32 @@ export class CompanyManagementPage {
   }
 
   async goto() {
-    await this.page.goto('/company-management');
+    await this.page.goto('/dashboard/company-management');
   }
 
   columnHeader(name: 'Company Name' | 'Main Company') {
-    return this.table.getByRole('columnheader', { name });
+    // The sort button inside the header cell: clicking the cell itself may miss it
+    return this.table.getByRole('button', { name: `Sort by ${name}`, exact: true });
   }
 
   row(companyName: string) {
-    return this.rows.filter({ has: this.page.getByRole('cell', { name: companyName, exact: true }) });
+    return this.rows.filter({ has: this.page.getByText(companyName, { exact: true }) });
   }
 
   /** Main Company cell of a company's row (2nd column) */
   mainCompanyOf(companyName: string) {
-    return this.row(companyName).getByRole('cell').nth(1);
+    return this.row(companyName).locator(':scope > div').nth(1);
   }
 
   editButtonOf(companyName: string) {
-    return this.row(companyName).getByRole('button', { name: /edit/i });
+    // Named "แก้ไข <company>" on this page (the user list uses "Edit <email>")
+    return this.row(companyName).getByRole('button', { name: `แก้ไข ${companyName}`, exact: true });
   }
 
   /** Texts of one column on the current page, top to bottom (0 = Company Name, 1 = Main Company) */
   async columnTexts(index: 0 | 1) {
     return this.rows.evaluateAll(
-      (rows, i) => rows.map((r) => r.querySelectorAll('td, [role=cell]')[i]?.textContent?.trim() ?? ''),
+      (rows, i) => rows.map((r) => r.querySelectorAll(':scope > div')[i]?.textContent?.trim() ?? ''),
       index,
     );
   }

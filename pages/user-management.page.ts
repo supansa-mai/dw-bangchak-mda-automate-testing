@@ -182,16 +182,18 @@ export class UserManagementPage {
     this.heading = page.getByRole('heading', { name: 'User Management', level: 1 });
     this.uploadBatchButton = page.getByRole('button', { name: 'Upload to Edit Batch' });
     this.searchInput = page.getByPlaceholder('Search by Email or Name');
-    this.statusFilter = new SelectFilter(page, 'All Statuses');
-    this.roleFilter = new SelectFilter(page, 'All Roles');
-    this.companyFilter = new SelectFilter(page, 'All Companies');
-    this.table = page.getByRole('table');
-    this.rows = this.table.getByRole('row').filter({ has: page.getByRole('cell') });
+    // Each shows "All Statuses" / "All Roles" / "All Companies" until an option is picked
+    this.statusFilter = new SelectFilter(page, 'กรองตามสถานะ');
+    this.roleFilter = new SelectFilter(page, 'กรองตาม Role');
+    this.companyFilter = new SelectFilter(page, 'กรองตามบริษัท');
+    // A section of role=row divs, not a <table>: data rows have plain divs for cells
+    this.table = page.getByRole('region', { name: 'ตารางผู้ใช้งาน' });
+    this.rows = this.table.getByRole('row').filter({ hasNot: page.getByRole('columnheader') });
     this.bulk = {
-      selected: page.getByText(/^Selected \d+ items?$/),
+      selected: page.getByText(/^Selected \d+ items?$/i),
       approveButton: page.getByRole('button', { name: /^Approve( \(\d+\))?$/ }).first(),
       rejectButton: page.getByRole('button', { name: /^Reject( \(\d+\))?$/ }).first(),
-      selectAll: this.table.getByRole('columnheader').getByRole('checkbox'),
+      selectAll: this.table.getByRole('checkbox', { name: 'Select every waiting user' }),
     };
     this.editDialog = new EditUserDialog(page);
     this.batchDialog = new BatchUploadDialog(page);
@@ -209,23 +211,24 @@ export class UserManagementPage {
   }
 
   async goto() {
-    await this.page.goto('/user-management');
+    await this.page.goto('/dashboard/users');
   }
 
   columnHeader(column: Column) {
-    return this.table.getByRole('columnheader', { name: column });
+    // The sort button inside the header cell: clicking the cell itself may miss it
+    return this.table.getByRole('button', { name: `Sort by ${column}`, exact: true });
   }
 
   row(email: string) {
-    return this.rows.filter({ has: this.page.getByRole('cell', { name: email, exact: true }) });
+    return this.rows.filter({ has: this.page.getByText(email, { exact: true }) });
   }
 
   /**
-   * Data cells only: the Super user's checkbox cell is skipped.
-   * Verify on the real page: Approved rows may keep an empty checkbox cell, which would shift the index.
+   * Data cells only: each holds its text in a <span>. The Super user's checkbox cell (empty on Approved rows) and the
+   * edit/approve cell don't, so they are skipped.
    */
   private dataCells(row: Locator) {
-    return row.getByRole('cell').filter({ hasNot: this.page.getByRole('checkbox') });
+    return row.locator('xpath=./div[span]');
   }
 
   cell(email: string, column: Column) {
@@ -237,7 +240,7 @@ export class UserManagementPage {
   }
 
   editButtonOf(email: string) {
-    return this.row(email).getByRole('button', { name: /edit/i });
+    return this.row(email).getByRole('button', { name: `Edit ${email}`, exact: true });
   }
 
   approveButtonOf(email: string) {
@@ -254,9 +257,7 @@ export class UserManagementPage {
     return this.rows.evaluateAll(
       (rows, i) =>
         rows.map((row) => {
-          const cells = [...row.querySelectorAll('td, [role=cell]')].filter(
-            (c) => !c.querySelector('[type=checkbox]'),
-          );
+          const cells = [...row.querySelectorAll(':scope > div:has(> span)')];
           return cells[i]?.textContent?.trim() ?? '';
         }),
       index,

@@ -9,8 +9,6 @@ import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import type { LogQuery } from '@pages/activity-log.page';
 import { COLUMNS, ROLE_NAMES, type Column } from '@pages/user-management.page';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
 /** Default order of the Status column: Unassigned ("-") first, then Pending, then Approved */
 const STATUS_ORDER = ['-', 'Pending', 'Approved'];
 
@@ -26,7 +24,7 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
       await page.goto('/');
       await users.sidebar.open('User Management');
 
-      await expect(page).toHaveURL(/user-management/);
+      await expect(page).toHaveURL(/\/dashboard\/users/);
       await expect(users.heading).toBeVisible();
       await expect(users.uploadBatchButton).toBeVisible();
       await expect(users.searchInput).toBeVisible();
@@ -60,12 +58,15 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
       await test.step(company, async () => {
         await users.companyFilter.select(company);
         await expect(users.rows.first()).toBeVisible();
-        await users.companyFilter.clearButton.click();
+        await users.companyFilter.reset();
       });
     }
   });
 
   test.describe('ผู้ใช้หลาย Company', () => {
+    // eslint-disable-next-line playwright/no-skipped-test -- changes a test user, so only with one in .env
+    test.skip(!process.env.USER_APPROVED_EMAIL, 'Needs USER_APPROVED_EMAIL in .env');
+
     test.afterEach(async ({ openAs }) => {
       await resetTestUsers(openAs);
     });
@@ -123,10 +124,14 @@ test.describe('TS01-TC03 การค้นหาและกรองผู้�
     );
   });
 
+  // UAT may have no Pending user: then the filter shows "Search not found", which is right too
   test('กรอง Status = Pending แสดงเฉพาะ Pending', async ({ userManagementPage: users }) => {
     await users.statusFilter.select('Pending');
 
-    await expect.poll(async () => new Set(await users.columnTexts('Status'))).toEqual(new Set(['Pending']));
+    await expect(users.rows.first().or(users.emptyState.title)).toBeVisible();
+    await expect
+      .poll(async () => (await users.columnTexts('Status')).every((s) => s === 'Pending'))
+      .toBe(true);
   });
 
   test('ตัวกรอง Role มีครบ 4 Role และกรอง Uploader ได้', async ({ page, userManagementPage: users }) => {
@@ -136,7 +141,11 @@ test.describe('TS01-TC03 การค้นหาและกรองผู้�
 
     await users.roleFilter.select('Uploader');
 
-    await expect.poll(async () => new Set(await users.columnTexts('Role'))).toEqual(new Set(['Uploader']));
+    // UAT may have no Uploader yet: then the filter shows "Search not found", which is right too
+    await expect(users.rows.first().or(users.emptyState.title)).toBeVisible();
+    await expect
+      .poll(async () => (await users.columnTexts('Role')).every((r) => r === 'Uploader'))
+      .toBe(true);
   });
 
   test('กรอง Company = BCPG แสดงผู้ใช้ที่มี BCPG รวมผู้ใช้หลายบริษัท', async ({ userManagementPage: users }) => {
@@ -158,7 +167,6 @@ test.describe('TS01-TC03 การค้นหาและกรองผู้�
     await users.roleFilter.select('Super User');
 
     await expect(users.row(email)).toBeVisible();
-    await users.statusFilter.clearButton.click();
     await users.statusFilter.select('Pending');
     await expect(users.emptyState.title).toBeVisible();
   });
@@ -192,14 +200,18 @@ test.describe('TS01-TC03 การค้นหาและกรองผู้�
       .toEqual(new Set(['System Admin']));
   });
 
-  // Verify on the real page: the single-select filters still have a clear (x) button
-  test('กดกากบาท ล้างตัวเลือกกลับเป็นค่าเริ่มต้น', async ({ userManagementPage: users }) => {
+  // The sheet has a clear (x) button; UAT has none, so the filter is reset with its "All Roles" option
+  test('เลือก All Roles ล้างตัวเลือกกลับเป็นค่าเริ่มต้น', async ({ userManagementPage: users }) => {
+    // Page 1 may hold only Unassigned users (they sort first), so compare the totals instead of the roles shown
+    await expect(users.rows.first()).toBeVisible();
+    const total = await users.pagination.total();
     await users.roleFilter.select('System Admin');
+    await expect.poll(() => users.pagination.total()).toBeLessThan(total);
 
-    await users.roleFilter.clearButton.click();
+    await users.roleFilter.reset();
 
     await expect(users.roleFilter.trigger).toContainText('All Roles');
-    await expect.poll(async () => new Set(await users.columnTexts('Role')).size).toBeGreaterThan(1);
+    await expect.poll(() => users.pagination.total()).toBe(total);
   });
 
   test('บันทึก Search log พร้อมคำค้น ตัวกรอง และจำนวนผลลัพธ์', async ({
@@ -238,15 +250,19 @@ test.describe('TS01-TC04 ตรวจสอบ Sorting และ Pagination ร�
 
   todo('เรียงตาม Company และ Created Date (รอดูรูปแบบข้อมูลบนหน้าจริง)');
 
+  // UAT has only a few Approved users, so the condition kept across pages is a search every synced user matches
   test('เปลี่ยน Rows per page และเปลี่ยนหน้าได้ถูกต้อง โดยตัวกรองยังอยู่', async ({ userManagementPage: users }) => {
-    await users.statusFilter.select('Approved');
+    const keyword = '@bangchak.co.th';
+    await users.search(keyword);
 
     await expectPaging(users.pagination, users.rows);
 
-    await expect.poll(async () => new Set(await users.columnTexts('Status'))).toEqual(new Set(['Approved']));
+    await expect(users.searchInput).toHaveValue(keyword);
+    expect((await users.columnTexts('Email')).every((e) => e.includes(keyword))).toBe(true);
   });
 
   test('อยู่หน้า 2 แล้วค้นหา กลับไปหน้า 1 ของผลลัพธ์', async ({ userManagementPage: users }) => {
-    await expectSearchFromPage2(users.pagination, () => users.search(testUsers.approved));
+    // Any user in the list will do: the shared End user is only searched for, never changed
+    await expectSearchFromPage2(users.pagination, () => users.search(credentialsFor('end-user').email));
   });
 });

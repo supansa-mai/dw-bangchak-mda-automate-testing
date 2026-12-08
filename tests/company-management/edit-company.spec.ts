@@ -5,10 +5,11 @@ import { uniqueName } from '@helpers/test-data';
 import type { ActivityLogPage, LogQuery } from '@pages/activity-log.page';
 import { TOAST_COMPANY_ADDED, TOAST_COMPANY_EDITED } from '@pages/company-management.page';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
 // Seed company for the cases that must not save anything, so they create no data
 const UNCHANGED_COMPANY = 'BBGI';
+
+/** Saving a duplicate name renames a real company if the app lets it through: check it once by hand first */
+const UNSAFE_DUPLICATE_SUBMIT = 'Submits a duplicate name on UAT: check by hand that the app blocks it first';
 
 const adminLogs = (activity: 'Create' | 'View' | 'Edit') =>
   ({ email: credentialsFor('system-admin').email, activity, object: 'Company' }) satisfies LogQuery;
@@ -28,6 +29,7 @@ test.describe('TS03-TC01 System Admin สามารถแก้ไขชื่
     companyManagementPage: companies,
     activityLogPage: logs,
   }) => {
+    test.fixme(true, UNSAFE_DUPLICATE_SUBMIT);
     const dialog = companies.editDialog;
     const viewsBefore = await logs.count(adminLogs('View'));
     await companies.goto();

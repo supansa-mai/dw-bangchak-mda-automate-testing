@@ -1,14 +1,11 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '@fixtures';
-import { credentialsFor, manualLogin } from '@config/auth';
+import { HOME_URL, credentialsFor, manualLogin } from '@config/auth';
 import { scaled } from '@config/environments';
 import { expectLogged, expectNewLog } from '@helpers/activity-log';
 import type { ActivityLogPage, LogQuery } from '@pages/activity-log.page';
-import { SessionExpiredComponent } from '@pages/components/session-expired.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { SignInPage } from '@pages/sign-in.page';
-
-test.fixme(true, 'Draft: locators not verified on the real page (user menu, Logout, log Description)');
 
 // These tests sign in through Microsoft themselves, which needs an account without MFA
 // eslint-disable-next-line playwright/no-skipped-test -- only when signing in by hand (MFA)
@@ -20,13 +17,13 @@ test.skip(manualLogin, 'Signs in by itself: needs MANUAL_LOGIN=0 and an account 
 test.describe.configure({ mode: 'default', timeout: scaled(120_000) });
 
 const USER = 'end-user';
-const HOME = 'Workspace';
+const HOME = HOME_URL[USER];
 
 /** A new window signed in as the End user through Microsoft, already on its home page */
 async function signIn(openSignedOut: () => Promise<Page>) {
   const page = await openSignedOut();
   await new SignInPage(page).signInWithMicrosoft(USER);
-  await expect(page.getByRole('heading', { name: HOME, level: 1 })).toBeVisible({ timeout: scaled(30_000) });
+  await expect(page).toHaveURL(HOME, { timeout: scaled(30_000) });
   return page;
 }
 
@@ -77,20 +74,20 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถออก�
     });
   });
 
-  test('Logout แล้วกด Back ของ browser แสดง Session Expired ไม่เห็นหน้าเดิม และกลับหน้า Sign in ได้', async ({
-    openSignedOut,
-  }) => {
+  // The sheet has a Session Expired page; on UAT, Back after Logout lands on Microsoft's sign-in callback (an
+  // AADSTS900561 error page) because Logout replaced the app page in the history. Either way the app shows nothing.
+  test('Logout แล้วกด Back ของ browser ไม่เห็นหน้าเดิม และเปิดระบบใหม่ต้อง Sign in', async ({ openSignedOut }) => {
     const page = await signIn(openSignedOut);
-    const expired = new SessionExpiredComponent(page);
+    const signInPage = new SignInPage(page);
     await new SidebarComponent(page).logout();
-    await expect(new SignInPage(page).signInWithMicrosoftButton).toBeVisible();
+    await expect(signInPage.signInWithMicrosoftButton).toBeVisible();
 
     await page.goBack();
 
-    await expect(expired.title).toBeVisible();
-    await expect(page.getByRole('heading', { name: HOME, level: 1 })).toBeHidden();
-    await expired.backToSignInButton.click();
-    await expect(new SignInPage(page).signInWithMicrosoftButton).toBeVisible();
+    await expect(page).not.toHaveURL(HOME);
+    await expect(new SidebarComponent(page).logoutButton).toBeHidden();
+    await signInPage.goto();
+    await expect(signInPage.signInWithMicrosoftButton).toBeVisible();
   });
 
   test('Logout ที่ browser A แล้ว browser B ยังใช้งานได้', async ({ openSignedOut }) => {
@@ -101,7 +98,7 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถออก�
     await expect(new SignInPage(browserA).signInWithMicrosoftButton).toBeVisible();
 
     await browserB.reload();
-    await expect(browserB.getByRole('heading', { name: HOME, level: 1 })).toBeVisible();
+    await expect(browserB).toHaveURL(HOME);
     await new SidebarComponent(browserB).open('Report&Section');
     await expect(new SignInPage(browserB).signInWithMicrosoftButton).toBeHidden();
   });

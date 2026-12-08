@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-/** Rows per page + "1-20 of 57" + first/previous/next/last, under the tables */
+/** Rows per page + "1-20 of 57" + first/previous/next/last, under the tables (the app names them in Thai) */
 export class PaginationComponent {
   readonly rowsPerPage: Locator;
   readonly range: Locator;
@@ -10,18 +10,20 @@ export class PaginationComponent {
   readonly lastPage: Locator;
 
   constructor(private readonly page: Page) {
-    this.rowsPerPage = page.getByRole('combobox', { name: /Rows per page/i });
+    this.rowsPerPage = page.getByRole('button', { name: 'จำนวนแถวต่อหน้า' });
     this.range = page.getByText(/^\d+-\d+ of \d+$/);
-    // Verify on the real page: names of the icon-only paging buttons
-    this.firstPage = page.getByRole('button', { name: /first page/i });
-    this.previousPage = page.getByRole('button', { name: /previous page/i });
-    this.nextPage = page.getByRole('button', { name: /next page/i });
-    this.lastPage = page.getByRole('button', { name: /last page/i });
+    this.firstPage = page.getByRole('button', { name: 'หน้าแรก' });
+    this.previousPage = page.getByRole('button', { name: 'หน้าก่อนหน้า' });
+    this.nextPage = page.getByRole('button', { name: 'หน้าถัดไป' });
+    this.lastPage = page.getByRole('button', { name: 'หน้าสุดท้าย' });
   }
 
   async setRowsPerPage(rows: number) {
     await this.rowsPerPage.click();
-    await this.page.getByRole('option', { name: String(rows), exact: true }).click();
+    await this.page
+      .getByRole('listbox', { name: 'จำนวนแถวต่อหน้า' })
+      .getByRole('option', { name: String(rows), exact: true })
+      .click();
   }
 
   /** Total count from "1-20 of 57" */

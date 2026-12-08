@@ -1,5 +1,5 @@
 import { test, expect } from '@fixtures';
-import { credentialsFor } from '@config/auth';
+import { SUPER_USER_COMPANIES, credentialsFor } from '@config/auth';
 import { expectNewLog } from '@helpers/activity-log';
 import { parseCsv, readDownload } from '@helpers/csv';
 import { bangkokYmd } from '@helpers/date';
@@ -7,16 +7,18 @@ import { randomLetters } from '@helpers/test-data';
 import { LOG_COLUMNS, type LogQuery } from '@pages/activity-log.page';
 import { TOAST_API_ERROR } from '@pages/components/toast.component';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
 // Sheet uses "chanida" + Login; Access logs of the Activity Log page are the ones sure to exist
 const OWN_ACCESS = { activity: 'Access', object: 'Activity Log' } satisfies LogQuery;
+
+/** Bug filed: Export answers 202 and no file ever downloads, and the button stays disabled */
+const EXPORT_BUG = 'Bug: Export (.csv) returns 202 but no file downloads on UAT';
 
 test.describe('TS03-TC01 ผู้ใช้งานสามารถ Export Activity Log ตามเงื่อนไขการค้นหา', () => {
   test(
     'Export ได้ไฟล์ตามเงื่อนไข ชื่อไฟล์ตามวันที่ และบันทึก Export log',
     { tag: '@smoke' },
     async ({ activityLogPage: logs }) => {
+      test.fixme(true, EXPORT_BUG);
       const { email } = credentialsFor('system-admin');
       const exportQuery = { email, activity: 'Export', object: 'Activity Log' } satisfies LogQuery;
       const exportsBefore = await logs.count(exportQuery);
@@ -41,10 +43,12 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถ Export Ac
     },
   );
 
-  test.describe('Super user BCP', () => {
+  test.describe('Super user', () => {
     test.use({ role: 'super-user' });
 
-    test('ไฟล์มีเฉพาะ activity ของ BCP', async ({ activityLogPage: logs }) => {
+    test('ไฟล์มีเฉพาะ activity ของบริษัทตัวเอง', async ({ activityLogPage: logs }) => {
+      test.fixme(true, EXPORT_BUG);
+      await logs.goto();
       await logs.query({ activity: 'Access' });
       await expect(logs.rows.first()).toBeVisible();
 
@@ -52,7 +56,7 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถ Export Ac
 
       const { records } = parseCsv(await readDownload(download));
       expect(records.length).toBeGreaterThan(0);
-      expect(records.every((r) => r.Company.includes('BCP'))).toBe(true);
+      expect(records.every((r) => SUPER_USER_COMPANIES.some((own) => r.Company.includes(own)))).toBe(true);
     });
   });
 

@@ -5,8 +5,6 @@ import type { LogQuery } from '@pages/activity-log.page';
 import { uniqueName } from '@helpers/test-data';
 import { isSorted } from '@helpers/table';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
 test.describe('TS01-TC01 System Admin สามารถเห็นหน้า Company Management', () => {
   test(
     'เปิดจากเมนู Sidebar แล้วเห็นหน้า Company Management ครบ',
@@ -15,7 +13,7 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
       await page.goto('/');
       await companies.sidebar.open('Company Management');
 
-      await expect(page).toHaveURL(/company-management/);
+      await expect(page).toHaveURL(/\/dashboard\/company-management/);
       await expect(companies.heading).toBeVisible();
       await expect(companies.addNewCompanyButton).toBeVisible();
       await expect(companies.searchInput).toBeVisible();

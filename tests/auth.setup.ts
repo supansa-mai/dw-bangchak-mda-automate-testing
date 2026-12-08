@@ -16,7 +16,7 @@ for (const role of ROLES) {
 
     await new SignInPage(page).signInWithMicrosoft(role);
 
-    await expect(page).toHaveURL((url) => url.origin === appOrigin && !/sign-?in/i.test(url.pathname), {
+    await expect(page).toHaveURL((url) => url.origin === appOrigin && !/sign-?in|login/i.test(url.pathname), {
       timeout: signedInTimeout,
     });
     await page.context().storageState({ path: authFile(role) });

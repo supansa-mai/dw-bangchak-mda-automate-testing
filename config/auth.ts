@@ -24,3 +24,14 @@ export function credentialsFor(role: Role) {
     throw new Error(`Missing ${prefix}_PASSWORD in .env (or sign in with MANUAL_LOGIN=1)`);
   return { email, password };
 }
+
+/** Where each role lands after sign-in (and where Access denied sends it back); Workspace has no heading yet */
+export const HOME_URL: Record<Role, RegExp> = {
+  'system-admin': /\/dashboard\/users$/,
+  'super-user': /\/dashboard\/workspace$/,
+  'end-user': /\/dashboard\/workspace$/,
+  uploader: /\/dashboard\/datasource-management$/,
+};
+
+/** Companies of the shared UAT Super user account (dw.test2 is in all three, not only BCP) */
+export const SUPER_USER_COMPANIES = ['BBGI', 'BCP', 'BCPG'];

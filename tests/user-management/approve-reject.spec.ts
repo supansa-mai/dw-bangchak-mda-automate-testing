@@ -144,7 +144,7 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
 
     for (const email of emails) await users.checkboxOf(email).check();
 
-    await expect(users.bulk.selected).toHaveText(`Selected ${BULK} items`);
+    await expect(users.bulk.selected).toHaveText(`Selected ${BULK} Items`);
     await users.bulk.approveButton.click();
     await expect(users.approveDialog.root).toHaveAccessibleName(`Approve ${BULK} users?`);
     await expect(users.approveDialog.root).toContainText('These users will have access immediately.');
@@ -161,7 +161,7 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
     await users.bulk.selectAll.check();
 
     await expect(users.bulk.selected).toHaveText(
-      new RegExp(`^Selected ${await pendingRows.count()} items?$`),
+      new RegExp(`^Selected ${await pendingRows.count()} Items?$`),
     );
   });
 
@@ -181,7 +181,7 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
       await users.approveDialog.confirmButton.click();
 
       await expect(users.toast.withTitle(TOAST_USER_APPROVED)).toBeVisible();
-      await expect(users.bulk.selected).toHaveText('Selected 0 items');
+      await expect(users.bulk.selected).toHaveText('Selected 0 Items');
       await users.goto();
       for (const email of emails) {
         await users.search(email);

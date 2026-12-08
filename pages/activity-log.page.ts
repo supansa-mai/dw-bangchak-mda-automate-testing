@@ -4,6 +4,7 @@ import { SelectFilter } from '@pages/components/select-filter.component';
 import { PaginationComponent } from '@pages/components/pagination.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { ToastComponent } from '@pages/components/toast.component';
+import { bangkokYmd } from '@helpers/date';
 
 export const LOG_COLUMNS = [
   'Date',
@@ -91,19 +92,25 @@ export class ActivityLogPage {
   constructor(private readonly page: Page) {
     this.heading = page.getByRole('heading', { name: 'Activity Log', level: 1 });
     this.exportButton = page.getByRole('button', { name: 'Export (.csv)' });
-    // Verify on the real page: accessible names of the Year and search type dropdowns and the calendar arrows
-    this.yearSelect = page.getByRole('combobox', { name: /year/i });
-    this.dateRangePicker = page.getByPlaceholder('Start Date - End Date');
-    this.previousMonthButton = page.getByRole('button', { name: /previous month/i });
-    this.nextMonthButton = page.getByRole('button', { name: /next month/i });
-    this.searchTypeSelect = page.getByRole('combobox', { name: /^(Name|Email)$/ });
-    this.searchInput = page.getByPlaceholder(/^Search by (Name|Email)$/);
+    this.yearSelect = page.getByRole('button', { name: 'Year', exact: true });
+    // A disabled button until a year is picked, then a read-only text box that opens the calendar
+    this.dateRangePicker = page
+      .getByRole('button', { name: 'Start Date - End Date' })
+      .or(page.getByRole('textbox', { name: 'Start Date - End Date' }));
+    // The calendar's arrows have no name or role of their own: data-nav is the only hook
+    this.previousMonthButton = page.locator('[data-nav="prev"] button').first();
+    this.nextMonthButton = page.locator('[data-nav="next"] button').last();
+    this.searchTypeSelect = page.getByRole('button', { name: 'Search field', exact: true });
+    this.searchInput = page.getByRole('textbox', { name: /^Search by (Name|Email)$/ });
     this.companyFilter = new SelectFilter(page, 'Select Company');
     this.activityFilter = new SelectFilter(page, 'Select Activity');
     this.objectFilter = new SelectFilter(page, 'Select Object');
     this.startState = {
       title: page.getByText('Search or filter to view activity', { exact: true }),
-      message: page.getByText('Enter an email or name, or select a filter, to load activity logs.'),
+      // UAT wording; the sheet/Figma had "Enter an email or name, or select a filter, to load activity logs."
+      message: page.getByText(
+        'Select a year and a start and end date, then search or filter to load activity logs.',
+      ),
     };
     this.emptyState = new EmptyStateComponent(page);
     this.table = page.getByRole('table');
@@ -115,11 +122,12 @@ export class ActivityLogPage {
 
   async goto() {
     // Verify on the real page: the route
-    await this.page.goto('/activity-log');
+    await this.page.goto('/dashboard/activity-log');
   }
 
   columnHeader(column: LogColumn) {
-    return this.table.getByRole('columnheader', { name: column });
+    // The sort button inside the header cell: clicking the cell itself may miss it
+    return this.table.getByRole('button', { name: `Sort by ${column}`, exact: true });
   }
 
   /** Rows whose text has `text`, e.g. a company name or "Company name: A → B" in the Description */
@@ -141,9 +149,16 @@ export class ActivityLogPage {
     return this.page.getByRole('option', { name, exact: true });
   }
 
-  /** The calendar of one month, e.g. "November 2026"; the picker shows two side by side */
+  /**
+   * The calendar of one month: its header (data-calendar) has a month button and a year button, and its parent also
+   * holds the day buttons. The calendar has no roles of its own, so data-calendar is the hook.
+   */
   month(date: Date) {
-    return this.page.getByRole('grid', { name: `${MONTHS[date.getMonth()]} ${date.getFullYear()}` });
+    return this.page
+      .locator('[data-calendar]')
+      .filter({ has: this.page.getByRole('button', { name: MONTHS[date.getMonth()], exact: true }) })
+      .filter({ has: this.page.getByRole('button', { name: String(date.getFullYear()), exact: true }) })
+      .locator('..');
   }
 
   /**
@@ -151,16 +166,19 @@ export class ActivityLogPage {
    * previous one (greyed), so day 1-15 is the first cell with that number and day 16-31 the last.
    */
   day(date: Date) {
-    const cells = this.month(date).getByRole('gridcell', { name: String(date.getDate()), exact: true });
+    const cells = this.month(date).getByRole('button', { name: String(date.getDate()), exact: true });
     return date.getDate() <= 15 ? cells.first() : cells.last();
   }
 
   async selectYear(year: string) {
     await this.yearSelect.click();
-    await this.option(year).click();
+    await this.page
+      .getByRole('listbox', { name: 'Year' })
+      .getByRole('option', { name: year, exact: true })
+      .click();
   }
 
-  /** Both dates must be in the months the picker opens on (the current month and the next) */
+  /** Both dates must be in the months the picker opens on (last month and this one, as seen on UAT) */
   async selectDateRange(from: Date, to: Date) {
     await this.dateRangePicker.click();
     await this.day(from).click();
@@ -173,14 +191,32 @@ export class ActivityLogPage {
       await this.nextMonthButton.click();
   }
 
+  /**
+   * The page loads no logs until a year and a date range are picked. Picks this year and the 1st of this month to
+   * today (Bangkok), unless a year is already picked. Logs from before this month need their own range.
+   */
+  async selectDefaultPeriod() {
+    if ((await this.yearSelect.innerText()).trim() !== 'Year') return;
+    const ymd = bangkokYmd();
+    const today = new Date(Number(ymd.slice(0, 4)), Number(ymd.slice(4, 6)) - 1, Number(ymd.slice(6)));
+    await this.selectYear(String(today.getFullYear()));
+    await this.selectDateRange(new Date(today.getFullYear(), today.getMonth(), 1), today);
+    await this.page.keyboard.press('Escape');
+  }
+
   async searchBy(type: 'Email' | 'Name', keyword: string) {
+    await this.selectDefaultPeriod();
     await this.searchTypeSelect.click();
-    await this.option(type).click();
+    await this.page
+      .getByRole('listbox', { name: 'Search field' })
+      .getByRole('option', { name: type })
+      .click();
     await this.searchInput.fill(keyword);
   }
 
-  // Verify on the real page: whether each filter loads on change (as written here) or needs a Search button
+  /** Each search and filter loads the list as soon as it changes (no Search button) */
   async query({ email, name, company, activity, object }: LogQuery) {
+    await this.selectDefaultPeriod();
     if (email !== undefined) await this.searchBy('Email', email);
     if (name !== undefined) await this.searchBy('Name', name);
     if (company !== undefined) await this.companyFilter.select(company);
