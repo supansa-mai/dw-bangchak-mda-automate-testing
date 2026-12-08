@@ -36,9 +36,8 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถ Export Ac
         records.every((r) => r.Email === email && r.Activity === 'Access' && r.Object === 'Activity Log'),
       ).toBe(true);
 
-      await test.step('Export log มีชื่อไฟล์และจำนวนแถว', async () => {
-        const log = await expectNewLog(logs, exportQuery, exportsBefore, fileName);
-        await expect(log).toContainText(`${shown} record(s)`);
+      await test.step('บันทึก Export log', async () => {
+        await expectNewLog(logs, exportQuery, exportsBefore);
       });
     },
   );

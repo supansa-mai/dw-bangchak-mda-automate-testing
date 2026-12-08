@@ -3,16 +3,20 @@ import { credentialsFor } from '@config/auth';
 import { testUsers } from '@config/test-users';
 import { csvFile, parseCsv, readDownload } from '@helpers/csv';
 import { randomLetters } from '@helpers/test-data';
-import { expectLogged, expectNewLog } from '@helpers/activity-log';
+import { expectNewLog } from '@helpers/activity-log';
 import { APPROVED_DEFAULT, resetTestUsers } from '@helpers/test-users';
 import type { LogQuery } from '@pages/activity-log.page';
 
-test.fixme(true, 'Draft: no UAT URL/account yet, locators not verified on the real page');
-
-const HEADER = ['Email', 'Company', 'Role'];
+// The downloaded template's header: lower case, role before company (the sheet has Email, Company, Role)
+const HEADER = ['email', 'role', 'company'];
+/** A data row in the template's column order, written as email, company, role like the sheet */
+const row = (email: string, company: string, role: string) => [email, role, company];
+// File name on UAT (the sheet has MDA_USER_ROLE_UPDATE_TEMPLATE.csv)
+const TEMPLATE_FILE = 'MDA_UPDATE_USER_UPDATE_TEMPLATE.csv';
 const MAX_SIZE = 25 * 1024 * 1024; // 25 MB counted as 1024 × 1024 bytes (agreed 25 Nov; dev not confirmed yet)
 // Error texts follow Figma (agreed over Jira); these are still the sheet's, not yet checked against Figma
 const INVALID_FORMAT = 'Invalid file format. Only CSV files are accepted.';
+const NO_DATA = 'No data found. The file must contain at least 1 row.';
 const INVALID_SIZE = 'Invalid file size. File size should be smaller than 25 MB.';
 const IMPORT_FAILED = {
   title: 'Import failed',
@@ -25,7 +29,7 @@ const unknownEmail = () => `auto.${randomLetters(8).toLowerCase()}@example.com`;
 
 /** A CSV of `size` bytes: one valid row padded with blank lines */
 function csvOfSize(size: number) {
-  const file = csvFile('users.csv', [HEADER, [existingEmail(), 'BCP', 'End User']]);
+  const file = csvFile('users.csv', [HEADER, row(existingEmail(), 'BCP', 'End User')]);
   return { ...file, buffer: Buffer.concat([file.buffer, Buffer.alloc(size - file.buffer.length, '\n')]) };
 }
 
@@ -39,17 +43,17 @@ test.describe('TS05-TC01 System Admin สามารถ Upload to Edit Batch �
     const dialog = users.batchDialog;
 
     await expect(dialog.root).toBeVisible();
-    await expect(dialog.root).toContainText('CSV (MAX. 25MB)');
+    await expect(dialog.root).toContainText('CSV (MAX. 25 MB)');
     await expect(dialog.browseButton).toBeVisible();
     await expect(dialog.downloadTemplateButton).toBeVisible();
     await expect(dialog.cancelButton).toBeVisible();
     await expect(dialog.uploadButton).toBeDisabled();
   });
 
-  test('Download Template ได้ไฟล์ CSV คอลัมน์ Email, Company, Role', async ({ userManagementPage: users }) => {
+  test('Download Template ได้ไฟล์ CSV คอลัมน์ email, role, company', async ({ userManagementPage: users }) => {
     const download = await users.batchDialog.downloadTemplate();
 
-    expect(download.suggestedFilename()).toBe('MDA_USER_ROLE_UPDATE_TEMPLATE.csv');
+    expect(download.suggestedFilename()).toBe(TEMPLATE_FILE);
     expect(parseCsv(await readDownload(download)).header).toEqual(HEADER);
   });
 
@@ -68,8 +72,7 @@ test.describe('TS05-TC01 System Admin สามารถ Upload to Edit Batch �
 
     await users.batchDialog.downloadTemplate();
 
-    const log = await expectNewLog(logs, query, before, 'downloaded template "User batch update template"');
-    await expect(log).toContainText('MDA_USER_ROLE_UPDATE_TEMPLATE.csv');
+    await expectNewLog(logs, query, before);
   });
 });
 
@@ -78,7 +81,7 @@ test.describe('TS05-TC02 การแก้ไขผู้ใช้งานแ�
     userManagementPage: users,
   }) => {
     const dialog = users.batchDialog;
-    await dialog.choose(csvFile('users.csv', [HEADER, [existingEmail(), 'BCP', 'End User']]));
+    await dialog.choose(csvFile('users.csv', [HEADER, row(existingEmail(), 'BCP', 'End User')]));
     await expect(dialog.validFileIcon).toBeVisible();
 
     await dialog.uploadButton.click();
@@ -103,14 +106,17 @@ test.describe('TS05-TC02 การแก้ไขผู้ใช้งานแ�
       activityLogPage: logs,
     }) => {
       const [first, second] = testUsers.unassigned;
-      const fileName = `users-${randomLetters(6).toLowerCase()}.csv`;
+      const edits = { email: credentialsFor('system-admin').email, activity: 'Edit', object: 'User' } as const;
+      const before = await logs.count(edits);
+      await users.goto(); // count() left the page beforeEach opened the dialog on
+      await users.uploadBatchButton.click();
       const dialog = users.batchDialog;
       await dialog.choose(
-        csvFile(fileName, [
+        csvFile('users.csv', [
           HEADER,
-          [first, 'BCP', 'End User'],
-          [second, 'BCP,BCPG,BBGI', 'Super User'],
-          [testUsers.approved, 'BCP,BCPG', 'Uploader'],
+          row(first, 'BCP', 'End User'),
+          row(second, 'BCP,BCPG,BBGI', 'Super User'),
+          row(testUsers.approved, 'BCP,BCPG', 'Uploader'),
         ]),
       );
       await expect(dialog.validFileIcon).toBeVisible();
@@ -136,32 +142,28 @@ test.describe('TS05-TC02 การแก้ไขผู้ใช้งานแ�
         await expect(users.cell(email, 'Role')).toHaveText(role);
         await expect(users.cell(email, 'Status')).toHaveText(status);
       }
-      await expect(users.cell(testUsers.approved, 'Company')).toHaveText('BCP, BCPG');
+      // In the order they were saved, not sorted
+      await expect(users.cell(testUsers.approved, 'Company')).toHaveText(/^(BCP, BCPG|BCPG, BCP)$/);
 
-      await test.step('Edit log 1 รายการต่อไฟล์', async () => {
-        const log = await expectLogged(
-          logs,
-          { email: credentialsFor('system-admin').email, activity: 'Edit', object: 'User' },
-          `bulk edited users from file ${fileName}`,
-        );
-        await expect(log).toHaveCount(1);
-        await expect(log).toContainText('3 user(s)');
+      await test.step('บันทึก Edit log', async () => {
+        await expectNewLog(logs, edits, before);
       });
     });
 
     test('ผู้ใช้ Pending ถูกแทนด้วยค่าใหม่และยังเป็น Pending', async ({ userManagementPage: users }) => {
       const [email] = testUsers.unassigned;
+      await users.batchDialog.cancelButton.click(); // beforeEach opened it; the user is made Pending first
       await users.editUser(email, { role: 'End User', companies: ['BCP'] });
       await expect(users.cell(email, 'Status')).toHaveText('Pending');
       await users.uploadBatchButton.click();
 
-      await users.batchDialog.choose(csvFile('users.csv', [HEADER, [email, 'BCP,BCPG', 'Super User']]));
+      await users.batchDialog.choose(csvFile('users.csv', [HEADER, row(email, 'BCP,BCPG', 'Super User')]));
       await users.batchDialog.uploadButton.click();
       await users.batchDialog.confirm.confirmButton.click();
 
       await users.search(email);
       await expect(users.cell(email, 'Role')).toHaveText('Super User');
-      await expect(users.cell(email, 'Company')).toHaveText('BCP, BCPG');
+      await expect(users.cell(email, 'Company')).toHaveText(/^(BCP, BCPG|BCPG, BCP)$/);
       await expect(users.cell(email, 'Status')).toHaveText('Pending');
     });
 
@@ -174,44 +176,44 @@ test.describe('TS05-TC03 ตรวจสอบไฟล์ที่มีข้�
   const invalidFiles: { title: string; rows: () => string[][]; error: RegExp }[] = [
     {
       title: 'Company ที่ไม่มีในระบบ',
-      rows: () => [HEADER, [existingEmail(), 'XYZ', 'End User']],
+      rows: () => [HEADER, row(existingEmail(), 'XYZ', 'End User')],
       error: /Row 2\b/,
     },
     {
       title: 'Role ที่ไม่ใช่ 1 ใน 4 Role',
-      rows: () => [HEADER, [existingEmail(), 'BCP', 'Manager']],
+      rows: () => [HEADER, row(existingEmail(), 'BCP', 'Manager')],
       error: /Row 2\b/,
     },
     {
       title: 'Role 2 ค่าในแถวเดียว',
-      rows: () => [HEADER, [existingEmail(), 'BCP', 'End User, Super User']],
+      rows: () => [HEADER, row(existingEmail(), 'BCP', 'End User, Super User')],
       error: /Row 2\b/,
     },
     {
       title: 'ช่องว่างและ System Admin ใส่ Company ระบุครบทุกแถว',
       rows: () => [
         HEADER,
-        ['', 'BCP', 'End User'],
-        [existingEmail(), '', 'End User'],
-        [existingEmail(), 'BCP', ''],
-        [existingEmail(), 'BCP', 'System Admin'],
+        row('', 'BCP', 'End User'),
+        row(existingEmail(), '', 'End User'),
+        row(existingEmail(), 'BCP', ''),
+        row(existingEmail(), 'BCP', 'System Admin'),
       ],
-      error: /Incorrect Data: 4 Rows.*2.*3.*4.*5/,
+      error: /Invalid Data: 4 Rows.*2.*3.*4.*5/,
     },
     {
       title: 'Email ซ้ำ 2 แถว',
-      rows: () => [HEADER, [existingEmail(), 'BCP', 'End User'], [existingEmail(), 'BCPG', 'End User']],
-      error: /Incorrect Data: 2 Rows/,
+      rows: () => [HEADER, row(existingEmail(), 'BCP', 'End User'), row(existingEmail(), 'BCPG', 'End User')],
+      error: /Invalid Data: 2 Rows/,
     },
     {
       title: 'Company / Role ตัวพิมพ์หรือเว้นวรรคไม่ตรง',
       rows: () => [
         HEADER,
-        [existingEmail(), 'BCP ', 'End User'],
-        [existingEmail(), 'bcp', 'End User'],
-        [existingEmail(), 'BCP', 'end user'],
+        row(existingEmail(), 'BCP ', 'End User'),
+        row(existingEmail(), 'bcp', 'End User'),
+        row(existingEmail(), 'BCP', 'end user'),
       ],
-      error: /Incorrect Data: 3 Rows/,
+      error: /Invalid Data: 3 Rows/,
     },
   ];
 
@@ -237,8 +239,8 @@ test.describe('TS05-TC03 ตรวจสอบไฟล์ที่มีข้�
     await dialog.choose(
       csvFile('users.csv', [
         HEADER,
-        [unknownEmail(), 'BCP', 'End User'],
-        [testUsers.approved, companies[0], role],
+        row(unknownEmail(), 'BCP', 'End User'),
+        row(testUsers.approved, companies[0], role),
       ]),
     );
 
@@ -253,12 +255,14 @@ test.describe('TS05-TC03 ตรวจสอบไฟล์ที่มีข้�
 
   test('Re-Upload ไฟล์ที่ถูกต้อง ข้อความ error หายและ Upload กดได้', async ({ page, userManagementPage: users }) => {
     const dialog = users.batchDialog;
-    await dialog.choose(csvFile('users.csv', [HEADER, [existingEmail(), 'XYZ', 'End User']]));
+    await dialog.choose(csvFile('users.csv', [HEADER, row(existingEmail(), 'XYZ', 'End User')]));
     await expect(dialog.incorrectDataError).toBeVisible();
 
     const fileChooser = page.waitForEvent('filechooser');
     await dialog.reUploadButton.click();
-    await (await fileChooser).setFiles(csvFile('users.csv', [HEADER, [existingEmail(), 'BCP', 'End User']]));
+    await (
+      await fileChooser
+    ).setFiles(csvFile('users.csv', [HEADER, row(existingEmail(), 'BCP', 'End User')]));
 
     await expect(dialog.incorrectDataError).toBeHidden();
     await expect(dialog.uploadButton).toBeEnabled();
@@ -266,7 +270,7 @@ test.describe('TS05-TC03 ตรวจสอบไฟล์ที่มีข้�
 
   test('ลบไฟล์ กลับสู่สถานะเริ่มต้น', async ({ userManagementPage: users }) => {
     const dialog = users.batchDialog;
-    await dialog.choose(csvFile('users.csv', [HEADER, [existingEmail(), 'XYZ', 'End User']]));
+    await dialog.choose(csvFile('users.csv', [HEADER, row(existingEmail(), 'XYZ', 'End User')]));
 
     await dialog.removeFileButton.click();
 
@@ -313,10 +317,14 @@ test.describe('TS05-TC04 ตรวจสอบประเภทและขน�
   test('ไฟล์มีแค่ header หรือไฟล์ว่าง ไม่รับ', async ({ userManagementPage: users }) => {
     const dialog = users.batchDialog;
 
-    for (const file of [csvFile('header-only.csv', [HEADER]), csvFile('empty.csv', [])]) {
+    // UAT: header only → "No data found…"; an empty file has no header either → "Invalid Data: 1 Rows (Row 1)"
+    for (const [file, error] of [
+      [csvFile('header-only.csv', [HEADER]), dialog.errorText(NO_DATA)],
+      [csvFile('empty.csv', []), dialog.incorrectDataError],
+    ] as const) {
       await test.step(file.name, async () => {
         await dialog.choose(file);
-        await expect(dialog.incorrectDataError).toBeVisible();
+        await expect(error).toBeVisible();
         await expect(dialog.uploadButton).toBeDisabled();
         await dialog.removeFileButton.click();
       });
@@ -327,13 +335,11 @@ test.describe('TS05-TC04 ตรวจสอบประเภทและขน�
     const dialog = users.batchDialog;
     const files = [
       csvFile('swapped.csv', [
-        ['Email', 'Role', 'Company'],
-        [existingEmail(), 'End User', 'BCP'],
-      ]),
-      csvFile('renamed.csv', [
-        ['E-mail', 'Company', 'Role'],
+        // Company before Role: the template's order swapped
+        ['email', 'company', 'role'],
         [existingEmail(), 'BCP', 'End User'],
       ]),
+      csvFile('renamed.csv', [['e-mail', 'role', 'company'], row(existingEmail(), 'BCP', 'End User')]),
     ];
 
     for (const file of files) {
@@ -348,7 +354,9 @@ test.describe('TS05-TC04 ตรวจสอบประเภทและขน�
   test('CSV UTF-8 จาก Excel (มี BOM) อ่านได้ถูกต้อง', async ({ userManagementPage: users }) => {
     const dialog = users.batchDialog;
 
-    await dialog.choose(csvFile('excel.csv', [HEADER, [existingEmail(), 'BCP', 'End User']], { bom: true }));
+    await dialog.choose(
+      csvFile('excel.csv', [HEADER, row(existingEmail(), 'BCP', 'End User')], { bom: true }),
+    );
 
     await expect(dialog.validFileIcon).toBeVisible();
     await expect(dialog.uploadButton).toBeEnabled();

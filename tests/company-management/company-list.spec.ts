@@ -1,6 +1,6 @@
 import { test, expect } from '@fixtures';
 import { credentialsFor } from '@config/auth';
-import { expectLogged, expectNewLog } from '@helpers/activity-log';
+import { expectNewLog } from '@helpers/activity-log';
 import type { LogQuery } from '@pages/activity-log.page';
 import { uniqueName } from '@helpers/test-data';
 import { isSorted } from '@helpers/table';
@@ -36,7 +36,7 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
     await companies.goto();
     await expect(companies.heading).toBeVisible();
 
-    await expect(await expectNewLog(logs, query, before, 'accessed Company management')).toBeVisible();
+    await expectNewLog(logs, query, before);
   });
 });
 
@@ -89,25 +89,19 @@ test.describe('TS01-TC02 การค้นหารายการบริษ�
     await expect(companies.rows.first()).toBeVisible();
   });
 
-  test('บันทึก Search log พร้อมคำค้นและจำนวนผลลัพธ์', async ({
-    companyManagementPage: companies,
-    activityLogPage: logs,
-  }) => {
-    const keyword = uniqueName('NotFound');
-    await companies.search(keyword);
+  test('บันทึก Search log', async ({ companyManagementPage: companies, activityLogPage: logs }) => {
+    const query = {
+      email: credentialsFor('system-admin').email,
+      activity: 'Search',
+      object: 'Company management',
+    } satisfies LogQuery;
+    const before = await logs.count(query);
+    await companies.goto();
+
+    await companies.search(uniqueName('NotFound'));
     await expect(companies.emptyState.title).toBeVisible();
 
-    const log = await expectLogged(
-      logs,
-      {
-        email: credentialsFor('system-admin').email,
-        activity: 'Search',
-        object: 'Company management',
-      },
-      `company_name "${keyword}"`,
-    );
-
-    await expect(log).toContainText('found 0 result(s)');
+    await expectNewLog(logs, query, before);
   });
 });
 

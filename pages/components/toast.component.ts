@@ -7,8 +7,9 @@ export class ToastComponent {
   private readonly root: Locator;
 
   constructor(page: Page) {
-    // Sonner toasts have no role of their own; data-sonner-toast is the library's stable hook
-    this.root = page.locator('[data-sonner-toast]');
+    // react-toastify on UAT: its Toastify__toast class is the library's stable hook (role=alert is shared with the
+    // route announcer)
+    this.root = page.locator('.Toastify__toast');
   }
 
   withTitle(title: string) {

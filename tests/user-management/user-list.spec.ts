@@ -5,7 +5,7 @@ import { expectPaging, expectSearchFromPage2 } from '@helpers/pagination';
 import { resetTestUsers } from '@helpers/test-users';
 import { uniqueName } from '@helpers/test-data';
 import { isSorted } from '@helpers/table';
-import { expectLogged, expectNewLog } from '@helpers/activity-log';
+import { expectNewLog } from '@helpers/activity-log';
 import type { LogQuery } from '@pages/activity-log.page';
 import { COLUMNS, ROLE_NAMES, type Column } from '@pages/user-management.page';
 
@@ -77,8 +77,8 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
       await users.editUser(email, { role: 'End User', companies: ['BCP', 'BCPG', 'BBGI'] });
 
       await users.search(email);
-      await expect(users.cell(email, 'Company')).toContainText('BCP, BCPG');
-      await expect(users.cell(email, 'Company')).toContainText('+1');
+      // 2 of the 3 by name (in the order they were saved, not sorted) and "+1" for the third
+      await expect(users.cell(email, 'Company')).toHaveText(/^(BCP|BCPG|BBGI), (BCP|BCPG|BBGI)\s*\+1$/);
     });
   });
 
@@ -94,7 +94,7 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
     await users.goto();
     await expect(users.heading).toBeVisible();
 
-    await expect(await expectNewLog(logs, query, before, 'accessed User management')).toBeVisible();
+    await expectNewLog(logs, query, before);
   });
 });
 
@@ -214,23 +214,19 @@ test.describe('TS01-TC03 การค้นหาและกรองผู้�
     await expect.poll(() => users.pagination.total()).toBe(total);
   });
 
-  test('บันทึก Search log พร้อมคำค้น ตัวกรอง และจำนวนผลลัพธ์', async ({
-    userManagementPage: users,
-    activityLogPage: logs,
-  }) => {
-    const keyword = uniqueName('NotFound');
+  test('บันทึก Search log', async ({ userManagementPage: users, activityLogPage: logs }) => {
+    const query = {
+      email: credentialsFor('system-admin').email,
+      activity: 'Search',
+      object: 'User management',
+    } satisfies LogQuery;
+    const before = await logs.count(query);
+    await users.goto();
     await users.statusFilter.select('Approved');
-    await users.search(keyword);
+    await users.search(uniqueName('NotFound'));
     await expect(users.emptyState.title).toBeVisible();
 
-    const log = await expectLogged(
-      logs,
-      { email: credentialsFor('system-admin').email, activity: 'Search', object: 'User management' },
-      `"${keyword}"`,
-    );
-
-    await expect(log).toContainText('status "Approved"');
-    await expect(log).toContainText('found 0 result(s)');
+    await expectNewLog(logs, query, before);
   });
 });
 

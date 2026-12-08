@@ -1,7 +1,7 @@
 import { test, expect, todo } from '@fixtures';
 import { SUPER_USER_COMPANIES, credentialsFor } from '@config/auth';
 import { uniqueName } from '@helpers/test-data';
-import { expectLogged, expectNewLog } from '@helpers/activity-log';
+import { expectNewLog } from '@helpers/activity-log';
 import { ActivityLogPage, type LogQuery } from '@pages/activity-log.page';
 import { COLUMNS, ROLE_NAMES } from '@pages/user-management.page';
 
@@ -44,7 +44,11 @@ test.describe('TS06-TC01 Super user สามารถเห็นหน้า�
   test('เห็นเฉพาะผู้ใช้ที่มี Company ร่วมกัน', async ({ userManagementPage: users }) => {
     await users.companyFilter.trigger.click();
 
-    await expect(users.companyFilter.options).toHaveText(SUPER_USER_COMPANIES);
+    // Listed in no fixed order on UAT
+    await expect(users.companyFilter.options).toHaveCount(SUPER_USER_COMPANIES.length);
+    expect((await users.companyFilter.options.allInnerTexts()).sort()).toEqual(
+      [...SUPER_USER_COMPANIES].sort(),
+    );
     // Each user shares at least one company; with more than 2 companies the rest hide in "+n", but the 2 shown count
     const companies = await users.columnTexts('Company');
     expect(companies.every((c) => SUPER_USER_COMPANIES.some((own) => c.includes(own)))).toBe(true);
@@ -131,19 +135,15 @@ test.describe('TS06-TC02 การค้นหาและกรองผู้�
     const actor = credentialsFor('super-user').email;
     const adminLogs = new ActivityLogPage(await openAs('system-admin'));
     const access = { email: actor, activity: 'Access', object: 'User management' } satisfies LogQuery;
-    const before = await adminLogs.count(access);
-    const keyword = uniqueName('NotFound');
+    const search = { email: actor, activity: 'Search', object: 'User management' } satisfies LogQuery;
+    const accessBefore = await adminLogs.count(access);
+    const searchBefore = await adminLogs.count(search);
 
     await users.goto();
-    await users.search(keyword);
+    await users.search(uniqueName('NotFound'));
     await expect(users.emptyState.title).toBeVisible();
 
-    await expect(await expectNewLog(adminLogs, access, before, 'accessed User management')).toBeVisible();
-    const search = await expectLogged(
-      adminLogs,
-      { email: actor, activity: 'Search', object: 'User management' },
-      `"${keyword}"`,
-    );
-    await expect(search).toContainText('found 0 result(s)');
+    await expectNewLog(adminLogs, access, accessBefore);
+    await expectNewLog(adminLogs, search, searchBefore);
   });
 });

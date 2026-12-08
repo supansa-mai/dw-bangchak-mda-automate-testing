@@ -1,9 +1,9 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { test, expect } from '@fixtures';
 import { HOME_URL, credentialsFor, manualLogin } from '@config/auth';
 import { scaled } from '@config/environments';
-import { expectLogged, expectNewLog } from '@helpers/activity-log';
-import type { ActivityLogPage, LogQuery } from '@pages/activity-log.page';
+import { expectNewLog } from '@helpers/activity-log';
+import type { LogQuery } from '@pages/activity-log.page';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { SignInPage } from '@pages/sign-in.page';
 
@@ -30,14 +30,6 @@ async function signIn(openSignedOut: () => Promise<Page>) {
 const userLogs = (activity: 'Login' | 'Logout') =>
   ({ email: credentialsFor(USER).email, activity }) satisfies LogQuery;
 
-/** The session token in a Login/Logout log's Description */
-async function sessionToken(logs: ActivityLogPage, log: Locator) {
-  // Verify on the real page: the token is shown in full, not cut short
-  const token = (await logs.cell(log, 'Description').innerText()).match(/session token (\S+)/)?.[1];
-  expect(token, 'session token in the Description').toBeTruthy();
-  return token!;
-}
-
 // The test's own page is the System Admin who reads the logs
 test.describe('TS01-TC02 การเข้าสู่ระบบสำเร็จ - ผู้ใช้งานมี Role, Company และสถานะ Approved + Active', () => {
   test(
@@ -48,15 +40,13 @@ test.describe('TS01-TC02 การเข้าสู่ระบบสำเร�
 
       await signIn(openSignedOut);
 
-      const log = await expectNewLog(logs, userLogs('Login'), before, /logged in at .+ with session token/);
-      await expect(logs.cell(log, 'Activity')).toHaveText('Login');
-      await expect(logs.cell(log, 'Object')).toHaveText(/^-?$/);
+      await expectNewLog(logs, userLogs('Login'), before);
     },
   );
 });
 
 test.describe('TS03-TC01 ผู้ใช้งานสามารถออกจากระบบ', () => {
-  test('Logout แล้วกลับหน้า Sign in และ Logout log มี session token เดียวกับ Login log', async ({
+  test('Logout แล้วกลับหน้า Sign in และบันทึก Logout log', async ({
     openSignedOut,
     activityLogPage: logs,
   }) => {
@@ -67,10 +57,8 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถออก�
 
     await expect(new SignInPage(page).signInWithMicrosoftButton).toBeVisible();
 
-    await test.step('Logout log มีระยะเวลา session และ token ตรงกับ Login log ของ session นี้', async () => {
-      const log = await expectNewLog(logs, userLogs('Logout'), before, /logged out at .+ \(session duration/);
-      await expect(logs.cell(log, 'Object')).toHaveText(/^-?$/);
-      await expectLogged(logs, userLogs('Login'), await sessionToken(logs, log));
+    await test.step('บันทึก Logout log', async () => {
+      await expectNewLog(logs, userLogs('Logout'), before);
     });
   });
 

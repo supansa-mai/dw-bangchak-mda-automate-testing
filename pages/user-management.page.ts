@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { scaled } from '@config/environments';
 import type { FilePayload } from '@helpers/csv';
 import { SelectFilter } from '@pages/components/select-filter.component';
 import { EmptyStateComponent } from '@pages/components/empty-state.component';
@@ -35,9 +36,15 @@ export class EditUserDialog {
   readonly root: Locator;
   readonly emailInput: Locator;
   readonly nameInput: Locator;
+  /** The Role toggle group: one button per role, the picked one pressed */
+  readonly roleGroup: Locator;
+  /** The pressed Role button, i.e. the user's role */
   readonly roleSelect: Locator;
+  /** A button showing the picked companies ("BCP, BCPG"), or "Select Company"; opens a listbox with a search box */
   readonly companySelect: Locator;
+  readonly companySearchInput: Locator;
   readonly companyClearButton: Locator;
+  /** Named "Activation" on UAT (the sheet calls it Account Status) */
   readonly accountStatusToggle: Locator;
   readonly cancelButton: Locator;
   readonly saveButton: Locator;
@@ -45,42 +52,55 @@ export class EditUserDialog {
 
   constructor(private readonly page: Page) {
     this.root = page.getByRole('dialog', { name: 'Edit User Detail' });
-    this.emailInput = this.root.getByLabel('Email');
-    this.nameInput = this.root.getByLabel('Name');
-    this.roleSelect = this.root.getByRole('combobox', { name: 'Role' });
-    this.companySelect = this.root.getByRole('combobox', { name: /Company/ });
-    this.companyClearButton = this.root.getByRole('button', { name: /clear company/i });
-    this.accountStatusToggle = this.root.getByRole('switch', { name: /Account Status/ });
+    this.emailInput = this.root.getByRole('textbox', { name: /^Email/ });
+    this.nameInput = this.root.getByRole('textbox', { name: /^Name/ });
+    this.roleGroup = this.root.getByRole('group', { name: 'Role' });
+    this.roleSelect = this.roleGroup.getByRole('button', { pressed: true });
+    this.companySelect = this.root.getByRole('button', { name: 'Company', exact: true });
+    this.companySearchInput = this.root.getByRole('textbox', { name: 'Search Company' });
+    this.companyClearButton = this.root.getByRole('button', { name: 'Clear Company', exact: true });
+    this.accountStatusToggle = this.root.getByRole('switch', { name: 'Activation' });
     this.cancelButton = this.root.getByRole('button', { name: 'Cancel', exact: true });
     this.saveButton = this.root.getByRole('button', { name: 'Save', exact: true });
     this.confirm = new ConfirmDialog(page, 'Update User Detail?', 'Confirm');
   }
 
-  /** Company options; the list may be rendered outside the dialog */
+  private get companyList() {
+    return this.root.getByRole('listbox', { name: 'Company' });
+  }
+
   companyOption(name: string) {
-    return this.page.getByRole('option', { name, exact: true });
+    return this.companyList.getByRole('option', { name, exact: true });
   }
 
   get companyOptions() {
-    return this.page.getByRole('option');
+    return this.companyList.getByRole('option');
   }
 
+  /** Clicking the role that is already pressed would unpick it, so it is left alone */
   async setRole(role: RoleName) {
-    await this.roleSelect.click();
-    await this.page.getByRole('option', { name: role, exact: true }).click();
+    const button = this.roleGroup.getByRole('button', { name: role, exact: true });
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
   }
 
+  /** Types in the list's "Search Company" box; opens the list first if it is closed */
   async searchCompany(keyword: string) {
-    await this.companySelect.click();
-    await this.companySelect.pressSequentially(keyword);
+    if (!(await this.companySearchInput.isVisible())) await this.companySelect.click();
+    await this.companySearchInput.fill(keyword);
   }
 
-  /** Replaces the picked companies with `names` */
+  /** Replaces the picked companies with `names` (the list allows several) */
   async setCompanies(names: string[]) {
-    await this.companyClearButton.click();
-    await this.companySelect.click();
+    if (await this.companyClearButton.isVisible()) {
+      await this.companyClearButton.click();
+      // Clearing opens the list by itself on UAT; open it only if it didn't
+      await this.companyList.waitFor({ timeout: 1_000 }).catch(() => this.companySelect.click());
+    } else {
+      await this.companySelect.click();
+    }
     for (const name of names) await this.companyOption(name).click();
     await this.page.keyboard.press('Escape');
+    await this.companyList.waitFor({ state: 'hidden' });
   }
 
   async fill({ role, companies }: UserForm) {
@@ -106,6 +126,7 @@ export class BatchUploadDialog {
   readonly reUploadButton: Locator;
   readonly removeFileButton: Locator;
   readonly validFileIcon: Locator;
+  readonly invalidFileIcon: Locator;
   readonly confirm: ConfirmDialog;
 
   constructor(private readonly page: Page) {
@@ -117,10 +138,11 @@ export class BatchUploadDialog {
     this.uploadButton = this.root.getByRole('button', { name: 'Upload', exact: true });
     this.cancelButton = this.root.getByRole('button', { name: 'Cancel', exact: true });
     this.reUploadButton = this.root.getByRole('button', { name: 'Re-Upload' });
-    this.removeFileButton = this.root.getByRole('button', { name: /remove file|delete file/i });
-    // Verify on the real page: how the "file is valid" check icon is exposed
-    this.validFileIcon = this.root.getByRole('img', { name: /valid|success/i });
-    this.confirm = new ConfirmDialog(page, 'Edit User Detail?', 'Confirm');
+    this.removeFileButton = this.root.getByRole('button', { name: 'Remove file' });
+    // The icon next to the picked file: "file ready to upload" / "file not valid"
+    this.validFileIcon = this.root.getByRole('img', { name: 'ไฟล์พร้อมอัปโหลด' });
+    this.invalidFileIcon = this.root.getByRole('img', { name: 'ไฟล์ไม่ถูกต้อง' });
+    this.confirm = new ConfirmDialog(page, 'Update User Detail?', 'Confirm');
   }
 
   /** The text that names the file once it is picked */
@@ -128,21 +150,23 @@ export class BatchUploadDialog {
     return this.root.getByText(name, { exact: true });
   }
 
-  /** "Incorrect Data (Row 2)" / "Incorrect Data: 2 Rows (Row 2, 3)" */
+  /** "Invalid Data: 1 Rows (Row 2)" / "Invalid Data: 2 Rows (Row 2, 3)" (the sheet says "Incorrect Data") */
   get incorrectDataError() {
-    return this.root.getByText(/^Incorrect Data/);
+    return this.root.getByText(/^Invalid Data/);
+  }
+
+  /** "1 rows ready to upload." once a file passes the check */
+  get readyText() {
+    return this.root.getByText(/^\d+ rows ready to upload\.$/);
   }
 
   errorText(text: string) {
     return this.root.getByText(text, { exact: true });
   }
 
-  /** Count of one role in the summary of "Edit User Detail?" (and `Total`) */
+  /** Count of one role in the summary of "Update User Detail?" (and `Total`): a <div> of two <span>s each */
   summaryCount(label: RoleName | 'Total') {
-    return this.confirm.root
-      .getByRole('row', { name: new RegExp(`^${label}\\b`) })
-      .getByRole('cell')
-      .last();
+    return this.confirm.root.locator(`xpath=.//div[span[1][normalize-space()="${label}"]]/span[2]`);
   }
 
   async choose(file: FilePayload) {
@@ -264,8 +288,13 @@ export class UserManagementPage {
     );
   }
 
+  /**
+   * The list searches a moment after typing stops: wait until every row shown has the keyword (email or name), or
+   * none is left, so the old list is never read as the result
+   */
   async search(keyword: string) {
     await this.searchInput.fill(keyword);
+    await this.rows.filter({ hasNotText: keyword }).first().waitFor({ state: 'detached' });
   }
 
   async openEditDialog(email: string) {
@@ -317,8 +346,12 @@ export class UserManagementPage {
   /** Clean-up as a Super user: puts a Pending user back to Unassigned; does nothing when it isn't listed */
   async rejectIfPending(email: string) {
     await this.search(email);
-    await this.row(email).or(this.emptyState.title).waitFor();
-    if (await this.rejectButtonOf(email).isVisible()) await this.rejectUser(email);
+    // The Super user's list may still be loading the search: give the Reject button a moment before deciding
+    const isPending = await this.rejectButtonOf(email)
+      .waitFor({ timeout: scaled(5_000) })
+      .then(() => true)
+      .catch(() => false);
+    if (isPending) await this.rejectUser(email);
   }
 
   async statusOf(email: string) {

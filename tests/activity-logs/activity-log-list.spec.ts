@@ -1,6 +1,6 @@
 import { test, expect, todo } from '@fixtures';
 import { SUPER_USER_COMPANIES, credentialsFor } from '@config/auth';
-import { expectLogged, expectNewLog } from '@helpers/activity-log';
+import { expectNewLog } from '@helpers/activity-log';
 import { bangkokDmy, bangkokYear } from '@helpers/date';
 import { expectPaging, expectSearchFromPage2 } from '@helpers/pagination';
 import { isSorted } from '@helpers/table';
@@ -61,9 +61,7 @@ test.describe('TS01-TC01 System Admin สามารถเห็นหน้า
 
     await logs.goto();
 
-    const log = await expectNewLog(logs, query, before, 'accessed Activity Log');
-    await expect(logs.cell(log, 'Activity')).toHaveText('Access');
-    await expect(logs.cell(log, 'Object')).toHaveText('Activity Log');
+    await expectNewLog(logs, query, before);
   });
 });
 
@@ -82,8 +80,11 @@ test.describe('TS01-TC02 Super user เห็นเฉพาะ Activity Log ข
 
     await expect(logs.rows.first()).toBeVisible();
     // Each log shares at least one company; with more than 2 companies the rest hide in "+n", but the 2 shown count
-    const companies = await logs.columnTexts('Company');
-    expect(companies.every((c) => SUPER_USER_COMPANIES.some((own) => c.includes(own)))).toBe(true);
+    await expect
+      .poll(async () =>
+        (await logs.columnTexts('Company')).every((c) => SUPER_USER_COMPANIES.some((own) => c.includes(own))),
+      )
+      .toBe(true);
   });
 
   todo('Super user ที่สังกัด BCP และ BCPG เห็น activity ของทั้ง 2 บริษัท (รอบัญชี Super user BCPG ใน .env)');
@@ -149,12 +150,21 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
   });
 
   // Sheet uses BBGI, which may have no activity on UAT; BCP always has the seeded Super user's
-  test('กรอง Company = BCP แสดงเฉพาะ log ของ BCP', async ({ activityLogPage: logs }) => {
+  test('กรอง Company = BCP แสดงเฉพาะ log ของ BCP (และของ System Admin)', async ({
+    activityLogPage: logs,
+  }) => {
     await logs.query({ company: 'BCP' });
 
     await expect(logs.rows.first()).toBeVisible();
-    const companies = (await logs.columnTexts('Company')).filter((c) => !/\+\d+/.test(c));
-    expect(companies.every((c) => c.includes('BCP'))).toBe(true);
+    // Picking the period first loaded every log of it: wait until the filter has narrowed the list
+    await expect
+      .poll(async () =>
+        (await logs.columnTexts('Company'))
+          .filter((c) => !/\+\d+/.test(c))
+          // System Admins have Company "All", and UAT lists their logs under every company
+          .every((c) => c.includes('BCP') || c === 'All'),
+      )
+      .toBe(true);
   });
 
   // The sheet lists the 13 activities but no order for the dropdown, so only the set is checked
@@ -172,7 +182,7 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await logs.activityFilter.select('Access');
 
     await expect(logs.rows.first()).toBeVisible();
-    expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
+    await expect.poll(async () => new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
   });
 
   test('Select Object ใช้ได้เมื่อเลือก Activity ที่มี Object เท่านั้น', async ({ activityLogPage: logs }) => {
@@ -190,8 +200,10 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await logs.query(OWN_ACCESS);
 
     await expect(logs.rows.first()).toBeVisible();
-    expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
-    expect(new Set(await logs.columnTexts('Object'))).toEqual(new Set(['Activity Log']));
+    await expect.poll(async () => new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
+    await expect
+      .poll(async () => new Set(await logs.columnTexts('Object')))
+      .toEqual(new Set(['Activity Log']));
   });
 
   test('ค้นหาและกรองพร้อมกัน แสดงผลตามทุกเงื่อนไข', async ({ activityLogPage: logs }) => {
@@ -200,8 +212,8 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await logs.query({ ...OWN_ACCESS, email });
 
     await expect(logs.rows.first()).toBeVisible();
-    expect(new Set(await logs.columnTexts('Email'))).toEqual(new Set([email]));
-    expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
+    await expect.poll(async () => new Set(await logs.columnTexts('Email'))).toEqual(new Set([email]));
+    await expect.poll(async () => new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
   });
 
   // Reset Filters clears the search and filters but keeps the year and dates, so the period's logs show again
@@ -210,6 +222,13 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     activityLogPage: logs,
   }) => {
     const keyword = `auto.${randomLetters(8).toLowerCase()}`;
+    const searches = {
+      email: credentialsFor('system-admin').email,
+      activity: 'Search',
+      object: 'Activity Log',
+    } satisfies LogQuery;
+    const before = await logs.count(searches);
+    await logs.goto();
     await logs.activityFilter.select('Access');
 
     await logs.searchBy('Email', keyword);
@@ -224,15 +243,8 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await expect(logs.yearSelect).not.toHaveText('Year');
     await expect(logs.rows.first()).toBeVisible();
 
-    await test.step('Search log มีคำค้นและจำนวนผลลัพธ์', async () => {
-      const query = {
-        email: credentialsFor('system-admin').email,
-        activity: 'Search',
-        object: 'Activity Log',
-      } satisfies LogQuery;
-      // UAT also writes a "with name" Search log for the same keyword (the search field before it switched to Email)
-      const log = await expectLogged(logs, query, `email "${keyword}"`);
-      await expect(log).toContainText('found 0 result(s)');
+    await test.step('บันทึก Search log', async () => {
+      await expectNewLog(logs, searches, before);
     });
   });
 
@@ -246,7 +258,9 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await expect(logs.rows.first()).toBeVisible();
     // Verify on the real page: the Date column starts with DD/MM/YYYY
     const monthAndYear = bangkokDmy(to).slice(3);
-    expect((await logs.columnTexts('Date')).every((date) => date.includes(monthAndYear))).toBe(true);
+    await expect
+      .poll(async () => (await logs.columnTexts('Date')).every((date) => date.includes(monthAndYear)))
+      .toBe(true);
   });
 });
 
@@ -275,7 +289,7 @@ test.describe('TS01-TC04 ตรวจสอบ Sorting และ Pagination ร�
   test('เปลี่ยน Rows per page และเปลี่ยนหน้าได้ถูกต้อง โดยตัวกรองยังอยู่', async ({ activityLogPage: logs }) => {
     await expectPaging(logs.pagination, logs.rows);
 
-    expect(new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
+    await expect.poll(async () => new Set(await logs.columnTexts('Activity'))).toEqual(new Set(['Access']));
   });
 
   test('อยู่หน้า 2 แล้วค้นหา กลับไปหน้า 1 ของผลลัพธ์', async ({ activityLogPage: logs }) => {

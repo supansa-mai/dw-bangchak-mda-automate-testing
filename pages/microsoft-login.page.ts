@@ -18,7 +18,11 @@ export class MicrosoftLoginPage {
     // Microsoft follows the browser locale (th-TH in playwright.config.ts), so match both languages
     await this.page.locator('input[name="loginfmt"]').fill(email);
     await this.page.getByRole('button', { name: /^(Next|ถัดไป)$/ }).click();
-    await this.page.locator('input[name="passwd"]').fill(password);
+    // The password step slides in: typing before it settles can leave the field empty
+    await this.page.getByRole('heading', { name: /^(Enter password|ใส่รหัสผ่าน)$/ }).waitFor();
+    const passwordInput = this.page.locator('input[name="passwd"]');
+    await passwordInput.fill(password);
+    await expect(passwordInput).toHaveValue(password);
     await this.page.getByRole('button', { name: /^(Sign in|ลงชื่อเข้าใช้)$/ }).click();
 
     const staySignedIn = this.page.getByRole('button', { name: /^(Yes|ใช่)$/ });
