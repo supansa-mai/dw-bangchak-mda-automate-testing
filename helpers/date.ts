@@ -19,3 +19,9 @@ export function bangkokDmy(date = new Date()) {
   const ymd = bangkokYmd(date);
   return `${ymd.slice(6)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
 }
+
+/** "09/12/2026, 13:29" (a Last Updated cell) as "202612091329", so the strings sort like the dates */
+export function dmyHmSortKey(text: string) {
+  const [, d, m, y, hm] = text.match(/^(\d{2})\/(\d{2})\/(\d{4}),\s*(\d{2}:\d{2})/) ?? [];
+  return `${y}${m}${d}${hm?.replace(':', '')}`;
+}

@@ -7,7 +7,8 @@ Maintained by one QA. Follow README conventions; import `{ test, expect }` from 
 
 - Test cases: Google Sheet `144wcE48NTGnO17QK1-ghtsLCSsA98iMheZhJ1QULyIA` ("[BCP] Bangchak_MD&A_Test Case")
   - Tabs → folders: Authentication (CBM-3) → `tests/authentication`, Company Management (CBM-4) → `tests/company-management`,
-    User Management (CBM-6) → `tests/user-management`, Activity Logs (CBM-7) → `tests/activity-logs`
+    User Management (CBM-6) → `tests/user-management`, Activity Logs (CBM-7) → `tests/activity-logs`,
+    Report & Section Template (CBM-8) → `tests/report-section`
   - Also: Index, Requirement Review (RR-xx), Traceability
 - Jira: project **CBM** on dwj.atlassian.net (board 737)
 - Figma: file `lbG7lGVelEi332UcJzrNlQ` (BCP – Report Generator)
@@ -15,7 +16,9 @@ Maintained by one QA. Follow README conventions; import `{ test, expect }` from 
 ## Environments
 
 - `TEST_ENV=dev|uat`, default and write target = **uat**. Base URLs live in `config/environments.ts`.
-- DEV uses a mock SSO until BCP IT finishes the Azure app registration – the Microsoft page object won't fit there.
+- DEV signs in with Microsoft and the same accounts (`TEST_ENV=dev npm run auth`), but its users' companies differ from UAT.
+- Report&Section is only on DEV so far (UAT shows "อยู่ระหว่างการออกแบบ"): its specs are fixme on UAT; detail/edit/delete
+  locators come from the sheet and are unverified.
 
 ## Auth
 

@@ -1,6 +1,7 @@
 import { test as base, type BrowserContext, type Page } from '@playwright/test';
 import { ActivityLogPage } from '@pages/activity-log.page';
 import { CompanyManagementPage } from '@pages/company-management.page';
+import { ReportSectionPage } from '@pages/report-section.page';
 import { SignInPage } from '@pages/sign-in.page';
 import { UserManagementPage } from '@pages/user-management.page';
 import { authFile, hasAccount, type Role } from '@config/auth';
@@ -15,6 +16,14 @@ type Fixtures = {
   companyManagementPage: CompanyManagementPage;
   userManagementPage: UserManagementPage;
   activityLogPage: ActivityLogPage;
+  reportSectionPage: ReportSectionPage;
+  /**
+   * Names of section templates the test adds; a System Admin deletes the ones still there after the test, so
+   * templates don't pile up (they are soft deleted)
+   */
+  sectionsToDelete: string[];
+  /** The same for report templates; they are deleted before the sections they use */
+  reportsToDelete: string[];
   /** A second browser window signed in as another role, e.g. the Super user who approves; closed after the test */
   openAs: (role: Role) => Promise<Page>;
   /** A second browser window with no session, for tests that sign in and out themselves; closed after the test */
@@ -40,6 +49,25 @@ export const test = base.extend<Options & Fixtures>({
   },
   activityLogPage: async ({ page }, use) => {
     await use(new ActivityLogPage(page));
+  },
+  reportSectionPage: async ({ page }, use) => {
+    await use(new ReportSectionPage(page));
+  },
+  // Depends on sectionsToDelete only so it tears down first: a section in use is deleted after its report template
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  reportsToDelete: async ({ newWindow, sectionsToDelete }, use) => {
+    const names: string[] = [];
+    await use(names);
+    if (names.length === 0) return;
+    const admin = new ReportSectionPage(await newWindow(authFile('system-admin')));
+    for (const name of names) await admin.deleteReportIfPresent(name);
+  },
+  sectionsToDelete: async ({ newWindow }, use) => {
+    const names: string[] = [];
+    await use(names);
+    if (names.length === 0) return;
+    const admin = new ReportSectionPage(await newWindow(authFile('system-admin')));
+    for (const name of names) await admin.deleteSectionIfPresent(name);
   },
   openAs: async ({ newWindow }, use, testInfo) => {
     await use(async (role) => {

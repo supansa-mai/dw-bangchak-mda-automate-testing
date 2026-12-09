@@ -7,6 +7,7 @@ import { PaginationComponent } from '@pages/components/pagination.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { ToastComponent } from '@pages/components/toast.component';
 import { openPage } from '@helpers/navigation';
+import { ConfirmDialog } from '@pages/components/confirm-dialog.component';
 
 export const ROLE_NAMES = ['End User', 'Super User', 'Uploader', 'System Admin'] as const;
 export type RoleName = (typeof ROLE_NAMES)[number];
@@ -23,18 +24,6 @@ export const TOAST_ALREADY_DECIDED = 'This user was already decided or is not in
 export type UserForm = { role?: RoleName; companies?: string[] };
 
 /** Confirm popups: "Update User Detail?", "Approve this user?", "Reject 3 users?", ... */
-export class ConfirmDialog {
-  readonly root: Locator;
-  readonly confirmButton: Locator;
-  readonly cancelButton: Locator;
-
-  constructor(page: Page, title: string | RegExp, confirmLabel: string | RegExp) {
-    this.root = page.getByRole('dialog', { name: title });
-    this.confirmButton = this.root.getByRole('button', { name: confirmLabel });
-    this.cancelButton = this.root.getByRole('button', { name: 'Cancel', exact: true });
-  }
-}
-
 export class EditUserDialog {
   readonly root: Locator;
   readonly emailInput: Locator;
@@ -95,7 +84,10 @@ export class EditUserDialog {
   /** Replaces the picked companies with `names` (the list allows several) */
   async setCompanies(names: string[]) {
     // The dialog fills in the saved companies a moment after it opens: wait for them (or the empty placeholder)
-    await this.companyClearButton.or(this.companySelect.filter({ hasText: 'Select Company' })).first().waitFor();
+    await this.companyClearButton
+      .or(this.companySelect.filter({ hasText: 'Select Company' }))
+      .first()
+      .waitFor();
     if (await this.companyClearButton.isVisible()) {
       await this.companyClearButton.click();
       // Clearing opens the list by itself on UAT; open it only if it didn't

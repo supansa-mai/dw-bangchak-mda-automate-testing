@@ -40,9 +40,18 @@ export type Activity = (typeof ACTIVITIES)[number];
 /** Activities with no Object: picking one keeps Select Object disabled */
 export const ACTIVITIES_WITHOUT_OBJECT: readonly Activity[] = ['Login', 'Logout'];
 
-/** Objects the Sprint 1 pages write; pages (Access, Search) are "… management", records are singular */
+/** Objects the pages write; pages (Access, Search) are "… management", records are singular */
 export type LogObject =
-  'Company management' | 'User management' | 'Activity Log' | 'Company' | 'User' | 'Template';
+  | 'Company management'
+  | 'User management'
+  | 'Activity Log'
+  | 'Company'
+  | 'User'
+  | 'Template'
+  | 'Report & Section template - Section'
+  | 'Section template'
+  | 'Report & Section template - Report'
+  | 'Report template';
 
 export type LogQuery = {
   /** Who did it: the Email search type */
