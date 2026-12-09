@@ -114,8 +114,6 @@ test.describe('TS01-TC03 การค้นหาและกรอง Activity 
     await expect(logs.month(new Date(Number(year), 11, 1))).toBeVisible();
   });
 
-  todo('เลือกวันเริ่มต้นหลังวันสิ้นสุดไม่ได้ (Figma ไม่ได้แสดงว่าระบบทำอย่างไรเมื่อกดวันก่อนวันเริ่มต้น)');
-
   test('ค้นหาด้วย Email แสดงเฉพาะ log ของอีเมลที่ตรง', async ({ activityLogPage: logs }) => {
     const { email } = credentialsFor('system-admin');
     const keyword = email.split('@')[0].slice(0, 5);

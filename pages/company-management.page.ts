@@ -3,6 +3,7 @@ import { EmptyStateComponent } from '@pages/components/empty-state.component';
 import { PaginationComponent } from '@pages/components/pagination.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { ToastComponent } from '@pages/components/toast.component';
+import { openPage } from '@helpers/navigation';
 
 export const TOAST_COMPANY_ADDED = 'Successfully added new company';
 export const TOAST_COMPANY_EDITED = 'Successfully edited company';
@@ -105,7 +106,7 @@ export class CompanyManagementPage {
   }
 
   async goto() {
-    await this.page.goto('/dashboard/company-management');
+    await openPage(this.page, '/dashboard/company-management', this.searchInput);
   }
 
   columnHeader(name: 'Company Name' | 'Main Company') {

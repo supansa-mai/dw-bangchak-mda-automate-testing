@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { scaled } from '@config/environments';
 import type { ActivityLogPage, LogQuery } from '@pages/activity-log.page';
 
@@ -16,6 +16,8 @@ export async function expectNewLog(
   before: number,
   added = 1,
 ): Promise<Locator> {
+  // The wait is on top of the test's own steps, so it must not eat into the test timeout
+  test.info().setTimeout(test.info().timeout + scaled(LOG_TIMEOUT));
   await expect
     .poll(() => logs.count(query), { timeout: scaled(LOG_TIMEOUT), intervals: [2_000, 5_000] })
     .toBeGreaterThanOrEqual(before + added);

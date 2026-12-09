@@ -1,11 +1,16 @@
 import type { Page } from '@playwright/test';
-import { test, expect, todo } from '@fixtures';
+import { test, expect } from '@fixtures';
 import { credentialsFor, type Role } from '@config/auth';
 import { testUsers } from '@config/test-users';
 import { expectNewLog } from '@helpers/activity-log';
 import { resetTestUsers } from '@helpers/test-users';
 import { ActivityLogPage, type LogQuery } from '@pages/activity-log.page';
-import { TOAST_USER_APPROVED, TOAST_USER_REJECTED, UserManagementPage } from '@pages/user-management.page';
+import {
+  TOAST_ALREADY_DECIDED,
+  TOAST_USER_APPROVED,
+  TOAST_USER_REJECTED,
+  UserManagementPage,
+} from '@pages/user-management.page';
 
 test.use({ role: 'super-user' });
 
@@ -198,7 +203,39 @@ test.describe('TS07-TC02 Super user อนุมัติผู้ใช้ง�
     },
   );
 
-  todo('Super user คนหนึ่งอนุมัติ อีกคนปฏิเสธคนเดียวกันพร้อมกัน (ข้อความแจ้งใน sheet ยังเป็น draft)');
+  // The sheet has one Super user approve and another reject. Here one rejects and a stale window then approves, so a
+  // shared test user is never approved for good
+  test('Super user คนหนึ่งปฏิเสธ อีกหน้าจอที่ยังไม่ refresh กด Approve คนเดียวกัน แจ้งว่าตัดสินไปแล้ว', async ({
+    userManagementPage: users,
+    openAs,
+  }) => {
+    const [email] = testUsers.unassigned;
+    await makePending(openAs, [email]);
+    const staleWindow = new UserManagementPage(await openAs('super-user'));
+    await staleWindow.goto();
+    await staleWindow.search(email);
+    await expect(staleWindow.approveButtonOf(email)).toBeVisible();
+
+    await users.goto();
+    await users.search(email);
+    await users.rejectUser(email);
+    await expect(users.toast.withTitle(TOAST_USER_REJECTED)).toBeVisible();
+
+    await staleWindow.approveButtonOf(email).click();
+    await staleWindow.approveDialog.confirmButton.click();
+
+    await expect(staleWindow.toast.withTitle(TOAST_ALREADY_DECIDED)).toBeVisible();
+    await staleWindow.goto();
+    await staleWindow.search(email);
+    await expect(staleWindow.row(email)).toBeHidden();
+
+    await test.step('System Admin เห็นผู้ใช้ยังเป็น Unassigned ไม่ถูก Approve', async () => {
+      const admin = new UserManagementPage(await openAs('system-admin'));
+      await admin.goto();
+      await admin.search(email);
+      await expect(admin.cell(email, 'Status')).toHaveText('-');
+    });
+  });
 });
 
 test.describe('TS08-TC01 Super user ปฏิเสธผู้ใช้งาน', () => {

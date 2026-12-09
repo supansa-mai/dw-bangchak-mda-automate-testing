@@ -5,6 +5,7 @@ import { PaginationComponent } from '@pages/components/pagination.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { ToastComponent } from '@pages/components/toast.component';
 import { bangkokYmd } from '@helpers/date';
+import { openPage } from '@helpers/navigation';
 
 export const LOG_COLUMNS = [
   'Date',
@@ -122,7 +123,7 @@ export class ActivityLogPage {
 
   async goto() {
     // Verify on the real page: the route
-    await this.page.goto('/dashboard/activity-log');
+    await openPage(this.page, '/dashboard/activity-log', this.yearSelect);
   }
 
   columnHeader(column: LogColumn) {

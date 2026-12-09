@@ -6,6 +6,7 @@ import { EmptyStateComponent } from '@pages/components/empty-state.component';
 import { PaginationComponent } from '@pages/components/pagination.component';
 import { SidebarComponent } from '@pages/components/sidebar.component';
 import { ToastComponent } from '@pages/components/toast.component';
+import { openPage } from '@helpers/navigation';
 
 export const ROLE_NAMES = ['End User', 'Super User', 'Uploader', 'System Admin'] as const;
 export type RoleName = (typeof ROLE_NAMES)[number];
@@ -16,6 +17,8 @@ export type Column = (typeof COLUMNS)[number];
 export const TOAST_USER_EDITED = 'Successfully edited user detail';
 export const TOAST_USER_APPROVED = 'Successfully approved user';
 export const TOAST_USER_REJECTED = 'Successfully rejected user';
+/** Approving or rejecting a user someone else has already decided (UAT; the sheet's message was a draft) */
+export const TOAST_ALREADY_DECIDED = 'This user was already decided or is not in your companies.';
 
 export type UserForm = { role?: RoleName; companies?: string[] };
 
@@ -235,7 +238,7 @@ export class UserManagementPage {
   }
 
   async goto() {
-    await this.page.goto('/dashboard/users');
+    await openPage(this.page, '/dashboard/users', this.searchInput);
   }
 
   columnHeader(column: Column) {

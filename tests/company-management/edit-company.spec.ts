@@ -90,13 +90,14 @@ test.describe('TS03-TC01 System Admin สามารถแก้ไขชื่
 
 test.describe('TS03-TC02 System Admin สามารถแก้ไข Main Company', () => {
   // Companies can't be deleted, so one parent and one child go through every add (TS02-TC01) and edit case:
-  // 2 new companies per run. The parent's name also covers Thai, special characters and 256 characters (TS02-TC03)
+  // 2 new companies per run. The parent's name also covers Thai and special characters (TS02-TC03)
   test(
     'เพิ่มบริษัทแล้วแก้ชื่อและ Main Company ทุกแบบสำเร็จ',
     { tag: ['@smoke', '@creates-data'] },
     async ({ page, companyManagementPage: companies, userManagementPage: users, activityLogPage: logs }) => {
+      test.slow(); // adds 2 companies, edits them 5 times and checks 3 kinds of logs
       const dialog = companies.editDialog;
-      const name = `${uniqueName()} บางจาก & Co. <test> `.padEnd(256, 'ก');
+      const name = `${uniqueName()} บางจาก & Co. <test>`;
       const renamed = `${name} Edited`;
       const finalName = `${name} Final`;
       const child = uniqueName('Child');

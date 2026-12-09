@@ -279,7 +279,20 @@ test.describe('TS05-TC03 ตรวจสอบไฟล์ที่มีข้�
     await expect(dialog.uploadButton).toBeDisabled();
   });
 
-  todo('Template ไม่ถูกต้อง (Expected ใน sheet ยังไม่บอกว่าต่างจากคอลัมน์สลับลำดับอย่างไร)');
+  test('ไฟล์อื่นที่คอลัมน์ไม่ใช่ email, role, company ไม่รับ', async ({ userManagementPage: users }) => {
+    const dialog = users.batchDialog;
+
+    await dialog.choose(
+      csvFile('other.csv', [
+        ['name', 'department', 'phone'],
+        ['Somchai', 'Finance', '0812345678'],
+      ]),
+    );
+
+    await expect(dialog.invalidFileIcon).toBeVisible();
+    await expect(dialog.incorrectDataError).toBeVisible();
+    await expect(dialog.uploadButton).toBeDisabled();
+  });
 });
 
 test.describe('TS05-TC04 ตรวจสอบประเภทและขนาดไฟล์', () => {

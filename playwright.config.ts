@@ -9,6 +9,8 @@ export default defineConfig({
   testDir: './tests',
   grepInvert: useUpUsers ? undefined : /@uses-up-users/,
   fullyParallel: true,
+  // UAT gets stuck on "Loading…" with more browsers at once; WORKERS=n to change it
+  workers: Number(process.env.WORKERS) || 4,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],

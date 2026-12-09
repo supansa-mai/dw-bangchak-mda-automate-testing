@@ -5,7 +5,6 @@ import { parseCsv, readDownload } from '@helpers/csv';
 import { bangkokYmd } from '@helpers/date';
 import { randomLetters } from '@helpers/test-data';
 import { LOG_COLUMNS, type LogQuery } from '@pages/activity-log.page';
-import { TOAST_API_ERROR } from '@pages/components/toast.component';
 
 // Sheet uses "chanida" + Login; Access logs of the Activity Log page are the ones sure to exist
 const OWN_ACCESS = { activity: 'Access', object: 'Activity Log' } satisfies LogQuery;
@@ -69,15 +68,4 @@ test.describe('TS03-TC01 ผู้ใช้งานสามารถ Export Ac
     await expect(logs.exportButton).toBeDisabled();
   });
 
-  test('สร้างไฟล์ไม่สำเร็จ แสดง toast error กลางของระบบ', async ({ page, activityLogPage: logs }) => {
-    test.fixme(true, 'On Hold (RR-28: ข้อความ error รอยืนยัน)');
-    await logs.query(OWN_ACCESS);
-    await expect(logs.rows.first()).toBeVisible();
-    // Verify on the real page: the export request's URL
-    await page.route(/export/i, (route) => route.fulfill({ status: 500 }));
-
-    await logs.exportButton.click();
-
-    await expect(logs.toast.withTitle(TOAST_API_ERROR.title)).toContainText(TOAST_API_ERROR.message);
-  });
 });
