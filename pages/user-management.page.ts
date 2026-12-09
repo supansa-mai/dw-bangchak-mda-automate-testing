@@ -94,6 +94,8 @@ export class EditUserDialog {
 
   /** Replaces the picked companies with `names` (the list allows several) */
   async setCompanies(names: string[]) {
+    // The dialog fills in the saved companies a moment after it opens: wait for them (or the empty placeholder)
+    await this.companyClearButton.or(this.companySelect.filter({ hasText: 'Select Company' })).first().waitFor();
     if (await this.companyClearButton.isVisible()) {
       await this.companyClearButton.click();
       // Clearing opens the list by itself on UAT; open it only if it didn't

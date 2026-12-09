@@ -33,5 +33,5 @@ export const HOME_URL: Record<Role, RegExp> = {
   uploader: /\/dashboard\/datasource-management$/,
 };
 
-/** Companies of the shared UAT Super user account (dw.test2 is in all three, not only BCP) */
-export const SUPER_USER_COMPANIES = ['BBGI', 'BCP', 'BCPG'];
+/** Companies of the shared UAT Super user account (dw.test2): only BCP, so BCPG and BBGI are other companies */
+export const SUPER_USER_COMPANIES = ['BCP'];

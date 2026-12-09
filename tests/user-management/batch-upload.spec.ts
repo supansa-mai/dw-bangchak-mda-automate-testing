@@ -1,4 +1,4 @@
-import { test, expect, todo } from '@fixtures';
+import { test, expect } from '@fixtures';
 import { credentialsFor } from '@config/auth';
 import { testUsers } from '@config/test-users';
 import { csvFile, parseCsv, readDownload } from '@helpers/csv';
@@ -6,6 +6,7 @@ import { randomLetters } from '@helpers/test-data';
 import { expectNewLog } from '@helpers/activity-log';
 import { APPROVED_DEFAULT, resetTestUsers } from '@helpers/test-users';
 import type { LogQuery } from '@pages/activity-log.page';
+import { UserManagementPage } from '@pages/user-management.page';
 
 // The downloaded template's header: lower case, role before company (the sheet has Email, Company, Role)
 const HEADER = ['email', 'role', 'company'];
@@ -106,7 +107,11 @@ test.describe('TS05-TC02 การแก้ไขผู้ใช้งานแ�
       activityLogPage: logs,
     }) => {
       const [first, second] = testUsers.unassigned;
-      const edits = { email: credentialsFor('system-admin').email, activity: 'Edit', object: 'User' } as const;
+      const edits = {
+        email: credentialsFor('system-admin').email,
+        activity: 'Edit',
+        object: 'User',
+      } as const;
       const before = await logs.count(edits);
       await users.goto(); // count() left the page beforeEach opened the dialog on
       await users.uploadBatchButton.click();
@@ -167,7 +172,26 @@ test.describe('TS05-TC02 การแก้ไขผู้ใช้งานแ�
       await expect(users.cell(email, 'Status')).toHaveText('Pending');
     });
 
-    todo('Super user บริษัทใหม่เห็นผู้ใช้ที่ถูกแก้ผ่านไฟล์ (รอบัญชี Super user BCPG ใน .env)');
+    // The sheet's new company is BCPG; the UAT Super user is BCP, so the file moves the user from BCPG to BCP
+    test('Super user บริษัทใหม่เห็นผู้ใช้ที่ถูกแก้ผ่านไฟล์', async ({ userManagementPage: users, openAs }) => {
+      const [email] = testUsers.unassigned;
+      await users.batchDialog.cancelButton.click(); // beforeEach opened it; the user is made Pending in BCPG first
+      await users.editUser(email, { role: 'End User', companies: ['BCPG'] });
+      const superUser = new UserManagementPage(await openAs('super-user'));
+      await superUser.goto();
+      await superUser.search(email);
+      await expect(superUser.row(email)).toBeHidden();
+
+      await users.uploadBatchButton.click();
+      await users.batchDialog.choose(csvFile('users.csv', [HEADER, row(email, 'BCP', 'End User')]));
+      await users.batchDialog.uploadButton.click();
+      await users.batchDialog.confirm.confirmButton.click();
+      await expect(users.batchDialog.root).toBeHidden();
+
+      await superUser.goto();
+      await superUser.search(email);
+      await expect(superUser.approveButtonOf(email)).toBeVisible();
+    });
   });
 });
 

@@ -19,7 +19,7 @@ Maintained by one QA. Follow README conventions; import `{ test, expect }` from 
 
 ## Auth
 
-- Microsoft Azure SSO only. UAT accounts for System Admin, Super user (BBGI, BCP and BCPG) and End user have no MFA, so setup signs
+- Microsoft Azure SSO only. UAT accounts for System Admin, Super user (BCP only) and End user have no MFA, so setup signs
   in by itself; they are shared with manual testing (never change their Role/Company/Status). No Uploader account yet:
   its tests are skipped. Accounts with MFA → `npm run auth:manual`, then `--no-deps`.
 - Roles (fixture option `role`): `system-admin`, `super-user`, `end-user`, `uploader`; `null` = signed out.

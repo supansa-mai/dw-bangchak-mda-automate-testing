@@ -3,7 +3,9 @@ import { SUPER_USER_COMPANIES, credentialsFor } from '@config/auth';
 import { uniqueName } from '@helpers/test-data';
 import { expectNewLog } from '@helpers/activity-log';
 import { ActivityLogPage, type LogQuery } from '@pages/activity-log.page';
-import { COLUMNS, ROLE_NAMES } from '@pages/user-management.page';
+import { testUsers } from '@config/test-users';
+import { resetTestUsers } from '@helpers/test-users';
+import { COLUMNS, ROLE_NAMES, UserManagementPage } from '@pages/user-management.page';
 
 test.use({ role: 'super-user' });
 
@@ -66,7 +68,30 @@ test.describe('TS06-TC01 Super user สามารถเห็นหน้า�
   });
 
   // "ผู้ใช้ Pending มี checkbox และปุ่ม ✕ ✓" is in approve-reject.spec.ts, which makes its own Pending user
-  todo('ผู้ใช้ Pending ที่มี BCP และ BCPG แสดงให้ Super user ทั้ง 2 บริษัท (รอบัญชี Super user BCPG ใน .env)');
+  // The BCP side only: the other side needs a Super user of BCPG
+  test.describe('ผู้ใช้ Pending หลายบริษัท', () => {
+    test.afterEach(async ({ openAs }) => {
+      await resetTestUsers(openAs);
+    });
+
+    test('ผู้ใช้ Pending ที่มี BCP และ BCPG แสดงให้ Super user BCP', async ({
+      userManagementPage: users,
+      openAs,
+    }) => {
+      const [email] = testUsers.unassigned;
+      const admin = new UserManagementPage(await openAs('system-admin'));
+      await admin.goto();
+      await admin.ensureUser(email, { role: 'End User', companies: ['BCP', 'BCPG'] });
+
+      await users.goto();
+      await users.search(email);
+
+      await expect(users.cell(email, 'Status')).toHaveText('Pending');
+      await expect(users.approveButtonOf(email)).toBeVisible();
+    });
+  });
+
+  todo('ผู้ใช้ Pending ที่มี BCP และ BCPG แสดงให้ Super user BCPG ด้วย (รอบัญชี Super user BCPG)');
 });
 
 test.describe('TS06-TC02 การค้นหาและกรองผู้ใช้งานในบริษัท', () => {

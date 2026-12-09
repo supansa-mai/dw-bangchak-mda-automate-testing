@@ -1,4 +1,5 @@
-import { test, expect, todo } from '@fixtures';
+import type { Page } from '@playwright/test';
+import { test, expect } from '@fixtures';
 import { credentialsFor } from '@config/auth';
 import { testUsers } from '@config/test-users';
 import { expectNewLog } from '@helpers/activity-log';
@@ -7,6 +8,14 @@ import type { LogQuery } from '@pages/activity-log.page';
 import { TOAST_USER_EDITED, UserManagementPage } from '@pages/user-management.page';
 
 const unassigned = () => testUsers.unassigned[0];
+
+/** Opens the User Management page as the Super user (BCP only) and searches `email` */
+async function superUserSearch(openAs: (role: 'super-user') => Promise<Page>, email: string) {
+  const superUser = new UserManagementPage(await openAs('super-user'));
+  await superUser.goto();
+  await superUser.search(email);
+  return superUser;
+}
 
 /** What the Company field shows for a System Admin on UAT (the sheet has "All Company (System Admin)") */
 const ALL_COMPANIES = 'All Companies';
@@ -278,31 +287,56 @@ test.describe('TS03-TC04 การแก้ไข Role / Company ของผู
     });
   });
 
-  todo('Super user BCPG ที่เพิ่มใหม่เห็นผู้ใช้ (รอบัญชี Super user BCPG ใน .env)');
+  // The sheet adds BCPG and has its Super user see the user; the UAT Super user is BCP, so the user leaves BCP first
+  test('ผู้ใช้ Approved ย้ายออกจาก BCP แล้ว Super user BCP ไม่เห็น เพิ่ม BCP กลับแล้วเห็น', async ({
+    userManagementPage: users,
+    openAs,
+  }) => {
+    const email = testUsers.approved;
+
+    await users.editUser(email, { companies: ['BCPG'] });
+    await expect(users.cell(email, 'Company')).toHaveText('BCPG');
+    await expect((await superUserSearch(openAs, email)).row(email)).toBeHidden();
+
+    await users.editUser(email, { companies: ['BCPG', 'BCP'] });
+    await expect(users.cell(email, 'Status')).toHaveText('Approved');
+    await expect((await superUserSearch(openAs, email)).row(email)).toBeVisible();
+  });
 });
 
 test.describe('TS03-TC04 การแก้ไข Role / Company ของผู้ใช้ Pending', () => {
-  // The sheet has the BCP Super user lose sight of the user; the UAT Super user is in BCPG too, so it still sees it
-  test('ผู้ใช้ Pending แก้ Role / Company แล้วยังเป็น Pending และ Super user ของบริษัทใหม่เห็น', async ({
+  test('ผู้ใช้ Pending แก้ Role / Company แล้วยังเป็น Pending และ Super user BCP ไม่เห็นแล้ว', async ({
     userManagementPage: users,
     openAs,
   }) => {
     const email = unassigned();
     await users.editUser(email, { role: 'End User', companies: ['BCP'] });
     await expect(users.cell(email, 'Status')).toHaveText('Pending');
+    await expect((await superUserSearch(openAs, email)).approveButtonOf(email)).toBeVisible();
 
     await users.editUser(email, { role: 'Super User', companies: ['BCPG'] });
 
     await expect(users.cell(email, 'Role')).toHaveText('Super User');
     await expect(users.cell(email, 'Company')).toHaveText('BCPG');
     await expect(users.cell(email, 'Status')).toHaveText('Pending');
-    const superUser = new UserManagementPage(await openAs('super-user'));
-    await superUser.goto();
-    await superUser.search(email);
-    await expect(superUser.row(email)).toBeVisible();
+    await expect((await superUserSearch(openAs, email)).row(email)).toBeHidden();
   });
 
-  todo('Super user ที่ไม่มีบริษัทใหม่ไม่เห็นผู้ใช้แล้ว (รอบัญชี Super user ที่อยู่แค่ BCP)');
+  // The sheet's "Super user of the new company sees the user", with BCP as the new company
+  test('ผู้ใช้ Pending ย้ายจาก BCPG มา BCP แล้ว Super user BCP เห็นในรายการรออนุมัติ', async ({
+    userManagementPage: users,
+    openAs,
+  }) => {
+    const email = unassigned();
+    await users.editUser(email, { role: 'End User', companies: ['BCPG'] });
+    await expect(users.cell(email, 'Status')).toHaveText('Pending');
+    await expect((await superUserSearch(openAs, email)).row(email)).toBeHidden();
+
+    await users.editUser(email, { companies: ['BCP'] });
+
+    await expect(users.cell(email, 'Status')).toHaveText('Pending');
+    await expect((await superUserSearch(openAs, email)).approveButtonOf(email)).toBeVisible();
+  });
 });
 
 test.describe('TS03-TC05 ตรวจสอบ Account Status toggle ตามสถานะผู้ใช้งาน', () => {
